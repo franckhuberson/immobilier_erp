@@ -1,0 +1,1 @@
+ALTER TABLE "clients" ADD COLUMN IF NOT EXISTS "id_card_number" VARCHAR(50);

@@ -1,0 +1,501 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model accounting_entries {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  entry_date     DateTime  @db.Date
+  account_number String    @db.VarChar(20)
+  account_name   String?   @db.VarChar(255)
+  description    String?
+  debit_amount   Decimal?  @default(0) @db.Decimal(15, 2)
+  credit_amount  Decimal?  @default(0) @db.Decimal(15, 2)
+  reference      String?   @db.VarChar(100)
+  entry_type     String?   @db.VarChar(50)
+  source_id      String?   @db.Uuid
+  source_type    String?   @db.VarChar(50)
+  created_by     String?   @db.Uuid
+  created_at     DateTime? @default(now()) @db.Timestamp(6)
+  users          users?    @relation(fields: [created_by], references: [id], onUpdate: NoAction)
+
+  @@index([account_number], map: "idx_accounting_account")
+  @@index([created_by], map: "idx_accounting_created_by")
+  @@index([entry_date], map: "idx_accounting_date")
+  @@index([source_type, source_id], map: "idx_accounting_source")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model appointments {
+  id                                   String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  client_id                            String?     @db.Uuid
+  property_id                          String?     @db.Uuid
+  appointment_type                     String?     @db.VarChar(50)
+  appointment_date                     DateTime    @db.Timestamp(6)
+  duration_minutes                     Int?        @default(30)
+  status                               String?     @default("scheduled") @db.VarChar(50)
+  agent_id                             String?     @db.Uuid
+  notes                                String?
+  feedback                             String?
+  created_by                           String?     @db.Uuid
+  created_at                           DateTime?   @default(now()) @db.Timestamp(6)
+  updated_at                           DateTime?   @default(now()) @db.Timestamp(6)
+  users_appointments_agent_idTousers   users?      @relation("appointments_agent_idTousers", fields: [agent_id], references: [id], onUpdate: NoAction)
+  clients                              clients?    @relation(fields: [client_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  users_appointments_created_byTousers users?      @relation("appointments_created_byTousers", fields: [created_by], references: [id], onUpdate: NoAction)
+  properties                           properties? @relation(fields: [property_id], references: [id], onUpdate: NoAction)
+
+  @@index([agent_id], map: "idx_appointments_agent")
+  @@index([client_id], map: "idx_appointments_client")
+  @@index([appointment_date], map: "idx_appointments_date")
+  @@index([property_id], map: "idx_appointments_property")
+  @@index([status], map: "idx_appointments_status")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model audit_logs {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id    String?   @db.Uuid
+  action     String    @db.VarChar(50)
+  table_name String?   @db.VarChar(100)
+  record_id  String?   @db.Uuid
+  old_data   Json?
+  new_data   Json?
+  ip_address String?   @db.VarChar(45)
+  user_agent String?
+  created_at DateTime? @default(now()) @db.Timestamp(6)
+  users      users?    @relation(fields: [user_id], references: [id], onUpdate: NoAction)
+
+  @@index([action], map: "idx_audit_action")
+  @@index([created_at], map: "idx_audit_created_at")
+  @@index([table_name], map: "idx_audit_table")
+  @@index([user_id], map: "idx_audit_user")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model call_logs {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  client_id        String?   @db.Uuid
+  caller_name      String?   @db.VarChar(200)
+  caller_phone     String?   @db.VarChar(20)
+  call_direction   String?   @db.VarChar(20)
+  call_date        DateTime? @default(now()) @db.Timestamp(6)
+  duration_seconds Int?
+  summary          String?
+  action_required  String?
+  follow_up_date   DateTime? @db.Date
+  handled_by       String?   @db.Uuid
+  created_at       DateTime? @default(now()) @db.Timestamp(6)
+  clients          clients?  @relation(fields: [client_id], references: [id], onUpdate: NoAction)
+  users            users?    @relation(fields: [handled_by], references: [id], onUpdate: NoAction)
+
+  @@index([client_id], map: "idx_calls_client")
+  @@index([call_date], map: "idx_calls_date")
+  @@index([handled_by], map: "idx_calls_handled_by")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model clients {
+  id                                 String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  first_name                         String         @db.VarChar(100)
+  last_name                          String         @db.VarChar(100)
+  phone                              String         @db.VarChar(20)
+  email                              String?        @db.VarChar(255)
+  profession                         String?
+  id_card_number                     String?        @db.VarChar(50)
+  photo_url                          String?
+  id_document_type                   String?        @db.VarChar(20)
+  id_card_front_url                  String?
+  id_card_back_url                   String?
+  client_type                        String?        @db.VarChar(50)
+  status                             String?        @default("prospect") @db.VarChar(50)
+  source                             String?        @db.VarChar(50)
+  preferred_property_type            String?        @db.VarChar(50)
+  preferred_city                     String?        @db.VarChar(100)
+  budget_min                         Decimal?       @db.Decimal(15, 2)
+  budget_max                         Decimal?       @db.Decimal(15, 2)
+  urgency                            String?        @db.VarChar(20)
+  notes                              String?
+  assigned_to                        String?        @db.Uuid
+  registered_by                      String?        @db.Uuid
+  last_contact_date                  DateTime?      @db.Date
+  next_follow_up_date                DateTime?      @db.Date
+  created_at                         DateTime?      @default(now()) @db.Timestamp(6)
+  updated_at                         DateTime?      @default(now()) @db.Timestamp(6)
+  appointments                       appointments[]
+  call_logs                          call_logs[]
+  users_clients_assigned_toTousers   users?         @relation("clients_assigned_toTousers", fields: [assigned_to], references: [id], onUpdate: NoAction)
+  users_clients_registered_byTousers users?         @relation("clients_registered_byTousers", fields: [registered_by], references: [id], onUpdate: NoAction)
+  contracts                          contracts[]
+  demands                            demands[]
+
+  @@index([assigned_to], map: "idx_clients_assigned_to")
+  @@index([next_follow_up_date], map: "idx_clients_follow_up")
+  @@index([last_name, first_name], map: "idx_clients_name")
+  @@index([phone], map: "idx_clients_phone")
+  @@index([registered_by], map: "idx_clients_registered_by")
+  @@index([status], map: "idx_clients_status")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model contracts {
+  id                                String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  reference                         String      @unique @db.VarChar(50)
+  contract_type                     String      @db.VarChar(50)
+  property_id                       String?     @db.Uuid
+  tenant_id                         String?     @db.Uuid
+  owner_id                          String?     @db.Uuid
+  client_id                         String?     @db.Uuid
+  start_date                        DateTime    @db.Date
+  end_date                          DateTime?   @db.Date
+  status                            String?     @default("draft") @db.VarChar(50)
+  total_amount                      Decimal?    @db.Decimal(15, 2)
+  commission_amount                 Decimal?    @db.Decimal(15, 2)
+  agent_commission                  Decimal?    @db.Decimal(15, 2)
+  agent_id                          String?     @db.Uuid
+  document_url                      String?
+  signed_at                         DateTime?   @db.Timestamp(6)
+  created_by                        String?     @db.Uuid
+  created_at                        DateTime?   @default(now()) @db.Timestamp(6)
+  updated_at                        DateTime?   @default(now()) @db.Timestamp(6)
+  users_contracts_agent_idTousers   users?      @relation("contracts_agent_idTousers", fields: [agent_id], references: [id], onUpdate: NoAction)
+  clients                           clients?    @relation(fields: [client_id], references: [id], onUpdate: NoAction)
+  users_contracts_created_byTousers users?      @relation("contracts_created_byTousers", fields: [created_by], references: [id], onUpdate: NoAction)
+  owners                            owners?     @relation(fields: [owner_id], references: [id], onUpdate: NoAction)
+  properties                        properties? @relation(fields: [property_id], references: [id], onUpdate: NoAction)
+  tenants                           tenants?    @relation(fields: [tenant_id], references: [id], onUpdate: NoAction)
+  documents                         documents[]
+  payments                          payments[]
+
+  @@index([agent_id], map: "idx_contracts_agent")
+  @@index([client_id], map: "idx_contracts_client")
+  @@index([start_date, end_date], map: "idx_contracts_dates")
+  @@index([owner_id], map: "idx_contracts_owner")
+  @@index([property_id], map: "idx_contracts_property")
+  @@index([reference], map: "idx_contracts_reference")
+  @@index([status], map: "idx_contracts_status")
+  @@index([tenant_id], map: "idx_contracts_tenant")
+  @@index([contract_type], map: "idx_contracts_type")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model documents {
+  id            String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  contract_id   String?    @db.Uuid
+  document_url  String
+  document_type String?    @db.VarChar(50)
+  file_name     String?    @db.VarChar(255)
+  file_size     Int?
+  mime_type     String?    @db.VarChar(100)
+  uploaded_by   String?    @db.Uuid
+  uploaded_at   DateTime?  @default(now()) @db.Timestamp(6)
+  is_signed     Boolean?   @default(false)
+  signed_at     DateTime?  @db.Timestamp(6)
+  contracts     contracts? @relation(fields: [contract_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  users         users?     @relation(fields: [uploaded_by], references: [id], onUpdate: NoAction)
+
+  @@index([contract_id], map: "idx_documents_contract")
+  @@index([document_type], map: "idx_documents_type")
+  @@index([uploaded_by], map: "idx_documents_uploaded_by")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model employees {
+  id                 String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  first_name         String     @db.VarChar(100)
+  last_name          String     @db.VarChar(100)
+  email              String?    @db.VarChar(255)
+  phone              String?    @db.VarChar(20)
+  position           String?    @db.VarChar(100)
+  contract_type      String?    @db.VarChar(50)
+  start_date         DateTime?  @db.Date
+  end_date           DateTime?  @db.Date
+  base_salary        Decimal    @db.Decimal(15, 2)
+  benefits           String?
+  family_situation   String?    @db.VarChar(50)
+  number_of_children Int?       @default(0)
+  cnps_number        String?    @db.VarChar(50)
+  is_active          Boolean?   @default(true)
+  notes              String?
+  created_by         String?    @db.Uuid
+  created_at         DateTime?  @default(now()) @db.Timestamp(6)
+  updated_at         DateTime?  @default(now()) @db.Timestamp(6)
+  users              users?     @relation(fields: [created_by], references: [id], onUpdate: NoAction)
+  payrolls           payrolls[]
+
+  @@index([created_by], map: "idx_employees_created_by")
+  @@index([is_active], map: "idx_employees_is_active")
+  @@index([last_name, first_name], map: "idx_employees_name")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model notifications {
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  recipient_id      String?   @db.Uuid
+  notification_type String?   @db.VarChar(50)
+  channel           String?   @db.VarChar(20)
+  subject           String?   @db.VarChar(255)
+  body              String?
+  sent_at           DateTime? @default(now()) @db.Timestamp(6)
+  delivered_at      DateTime? @db.Timestamp(6)
+  read_at           DateTime? @db.Timestamp(6)
+  status            String?   @default("pending") @db.VarChar(20)
+  error_message     String?
+  users             users?    @relation(fields: [recipient_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([recipient_id], map: "idx_notifications_recipient")
+  @@index([sent_at], map: "idx_notifications_sent_at")
+  @@index([status], map: "idx_notifications_status")
+  @@index([notification_type], map: "idx_notifications_type")
+}
+
+model owners {
+  id                  String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  first_name          String       @db.VarChar(100)
+  last_name           String       @db.VarChar(100)
+  phone               String       @db.VarChar(20)
+  email               String?      @db.VarChar(255)
+  address             String?
+  id_card_number      String?      @db.VarChar(50)
+  id_card_photo_url   String?
+  id_document_type    String?      @db.VarChar(20)
+  id_card_front_url   String?
+  id_card_back_url    String?
+  bank_account_info   String?
+  management_fee_rate Decimal?     @default(10.00) @db.Decimal(5, 2)
+  is_active           Boolean?     @default(true)
+  notes               String?
+  created_by          String?      @db.Uuid
+  created_at          DateTime?    @default(now()) @db.Timestamp(6)
+  updated_at          DateTime?    @default(now()) @db.Timestamp(6)
+  contracts           contracts[]
+  users               users?       @relation(fields: [created_by], references: [id], onUpdate: NoAction)
+  payments            payments[]
+  properties          properties[]
+
+  @@index([created_by], map: "idx_owners_created_by")
+  @@index([is_active], map: "idx_owners_is_active")
+  @@index([last_name, first_name], map: "idx_owners_name")
+  @@index([phone], map: "idx_owners_phone")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model payments {
+  id             String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  contract_id    String?     @db.Uuid
+  tenant_id      String?     @db.Uuid
+  property_id    String?     @db.Uuid
+  owner_id       String?     @db.Uuid
+  amount         Decimal     @db.Decimal(15, 2)
+  payment_date   DateTime    @db.Date
+  payment_method String?     @db.VarChar(50)
+  reference      String?     @db.VarChar(100)
+  payment_type   String?     @db.VarChar(50)
+  recorded_by    String?     @db.Uuid
+  created_at     DateTime?   @default(now()) @db.Timestamp(6)
+  contracts      contracts?  @relation(fields: [contract_id], references: [id], onUpdate: NoAction)
+  owners         owners?     @relation(fields: [owner_id], references: [id], onUpdate: NoAction)
+  properties     properties? @relation(fields: [property_id], references: [id], onUpdate: NoAction)
+  users          users?      @relation(fields: [recorded_by], references: [id], onUpdate: NoAction)
+  tenants        tenants?    @relation(fields: [tenant_id], references: [id], onUpdate: NoAction)
+
+  @@index([contract_id], map: "idx_payments_contract")
+  @@index([payment_date], map: "idx_payments_date")
+  @@index([owner_id], map: "idx_payments_owner")
+  @@index([property_id], map: "idx_payments_property")
+  @@index([recorded_by], map: "idx_payments_recorded_by")
+  @@index([tenant_id], map: "idx_payments_tenant")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model payrolls {
+  id                                 String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  employee_id                        String?    @db.Uuid
+  period_month                       Int
+  period_year                        Int
+  gross_salary                       Decimal    @db.Decimal(15, 2)
+  cnps_employee                      Decimal?   @db.Decimal(15, 2)
+  its_tax                            Decimal?   @db.Decimal(15, 2)
+  net_salary                         Decimal    @db.Decimal(15, 2)
+  employer_cnps                      Decimal?   @db.Decimal(15, 2)
+  document_url                       String?
+  generated_by                       String?    @db.Uuid
+  generated_at                       DateTime?  @default(now()) @db.Timestamp(6)
+  is_validated                       Boolean?   @default(false)
+  validated_by                       String?    @db.Uuid
+  validated_at                       DateTime?  @db.Timestamp(6)
+  employees                          employees? @relation(fields: [employee_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  users_payrolls_generated_byTousers users?     @relation("payrolls_generated_byTousers", fields: [generated_by], references: [id], onUpdate: NoAction)
+  users_payrolls_validated_byTousers users?     @relation("payrolls_validated_byTousers", fields: [validated_by], references: [id], onUpdate: NoAction)
+
+  @@index([employee_id], map: "idx_payrolls_employee")
+  @@index([generated_by], map: "idx_payrolls_generated_by")
+  @@index([period_year, period_month], map: "idx_payrolls_period")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model properties {
+  id                String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  reference         String         @unique @db.VarChar(50)
+  name              String         @db.VarChar(255)
+  address           String
+  maps_url          String?
+  city              String         @db.VarChar(100)
+  property_type     String         @db.VarChar(50)
+  composition       String?        @db.VarChar(80)
+  unit_count        Int?           @default(1)
+  parent_id         String?        @db.Uuid
+  status            String?        @default("disponible") @db.VarChar(50)
+  objective         String?        @db.VarChar(50)
+  surface           Float?
+  monthly_rent      Decimal?       @db.Decimal(15, 2)
+  sale_price        Decimal?       @db.Decimal(15, 2)
+  owner_id          String?        @db.Uuid
+  management_status String?        @default("full_management") @db.VarChar(50)
+  photos            String[]
+  description       String?
+  is_featured       Boolean?       @default(false)
+  views_count       Int?           @default(0)
+  created_by        String?        @db.Uuid
+  created_at        DateTime?      @default(now()) @db.Timestamp(6)
+  updated_at        DateTime?      @default(now()) @db.Timestamp(6)
+  appointments      appointments[]
+  contracts         contracts[]
+  payments          payments[]
+  users             users?         @relation(fields: [created_by], references: [id], onUpdate: NoAction)
+  owners            owners?        @relation(fields: [owner_id], references: [id], onUpdate: NoAction)
+  parent            properties?   @relation("PropertyUnits", fields: [parent_id], references: [id], onUpdate: NoAction)
+  units             properties[]   @relation("PropertyUnits")
+  compositions      property_units[]
+  reminders         reminders[]
+
+  @@index([created_by], map: "idx_properties_created_by")
+  @@index([management_status], map: "idx_properties_management")
+  @@index([owner_id], map: "idx_properties_owner")
+  @@index([reference], map: "idx_properties_reference")
+  @@index([status], map: "idx_properties_status")
+  @@index([property_type], map: "idx_properties_type")
+  @@index([parent_id], map: "idx_properties_parent")
+}
+
+model property_units {
+  id          String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  property_id String     @db.Uuid
+  composition String    @db.VarChar(80)
+  quantity    Int        @default(1)
+  available_quantity Int @default(1)
+  property    properties @relation(fields: [property_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  created_at  DateTime?  @default(now()) @db.Timestamp(6)
+
+  @@index([property_id], map: "idx_property_units_property")
+  @@unique([property_id, composition], map: "uq_property_units_composition")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model reminders {
+  id            String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id     String?     @db.Uuid
+  property_id   String?     @db.Uuid
+  reminder_type String?     @db.VarChar(50)
+  sent_at       DateTime?   @default(now()) @db.Timestamp(6)
+  sent_via      String?     @db.VarChar(20)
+  message       String?
+  status        String?     @default("sent") @db.VarChar(20)
+  properties    properties? @relation(fields: [property_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  tenants       tenants?    @relation(fields: [tenant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([property_id], map: "idx_reminders_property")
+  @@index([sent_at], map: "idx_reminders_sent_at")
+  @@index([tenant_id], map: "idx_reminders_tenant")
+  @@index([reminder_type], map: "idx_reminders_type")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model tenants {
+  id                  String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  first_name          String      @db.VarChar(100)
+  last_name           String      @db.VarChar(100)
+  phone               String      @db.VarChar(20)
+  email               String?     @db.VarChar(255)
+  id_card_number      String?     @db.VarChar(50)
+  id_card_photo_url   String?
+  guarantor_name      String?     @db.VarChar(200)
+  guarantor_phone     String?     @db.VarChar(20)
+  current_property_id String?     @db.Uuid
+  reliability_score   Int?        @default(0)
+  notes               String?
+  created_by          String?     @db.Uuid
+  created_at          DateTime?   @default(now()) @db.Timestamp(6)
+  updated_at          DateTime?   @default(now()) @db.Timestamp(6)
+  contracts           contracts[]
+  payments            payments[]
+  reminders           reminders[]
+  users               users?      @relation(fields: [created_by], references: [id], onUpdate: NoAction)
+
+  @@index([created_by], map: "idx_tenants_created_by")
+  @@index([current_property_id], map: "idx_tenants_current_property")
+  @@index([last_name, first_name], map: "idx_tenants_name")
+  @@index([phone], map: "idx_tenants_phone")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model users {
+  id                                          String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email                                       String               @unique @db.VarChar(255)
+  password_hash                               String               @db.VarChar(255)
+  first_name                                  String               @db.VarChar(100)
+  last_name                                   String               @db.VarChar(100)
+  phone                                       String?              @db.VarChar(20)
+  role                                        String               @db.VarChar(50)
+  is_active                                   Boolean?             @default(true)
+  last_login                                  DateTime?            @db.Timestamp(6)
+  preferred_channel                           String?              @default("whatsapp") @db.VarChar(20)
+  avatar_url                                  String?
+  created_at                                  DateTime?            @default(now()) @db.Timestamp(6)
+  updated_at                                  DateTime?            @default(now()) @db.Timestamp(6)
+  accounting_entries                          accounting_entries[]
+  appointments_appointments_agent_idTousers   appointments[]       @relation("appointments_agent_idTousers")
+  appointments_appointments_created_byTousers appointments[]       @relation("appointments_created_byTousers")
+  audit_logs                                  audit_logs[]
+  call_logs                                   call_logs[]
+  clients_clients_assigned_toTousers          clients[]            @relation("clients_assigned_toTousers")
+  clients_clients_registered_byTousers        clients[]            @relation("clients_registered_byTousers")
+  contracts_contracts_agent_idTousers         contracts[]          @relation("contracts_agent_idTousers")
+  contracts_contracts_created_byTousers       contracts[]          @relation("contracts_created_byTousers")
+  documents                                   documents[]
+  employees                                   employees[]
+  notifications                               notifications[]
+  owners                                      owners[]
+  payments                                    payments[]
+  payrolls_payrolls_generated_byTousers       payrolls[]           @relation("payrolls_generated_byTousers")
+  payrolls_payrolls_validated_byTousers       payrolls[]           @relation("payrolls_validated_byTousers")
+  properties                                  properties[]
+  tenants                                     tenants[]
+  demands                                     demands[]
+
+  @@index([email], map: "idx_users_email")
+  @@index([is_active], map: "idx_users_is_active")
+  @@index([role], map: "idx_users_role")
+}
+
+model demands {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  client_id   String?   @db.Uuid
+  created_by  String    @db.Uuid
+  demand_type String    @db.VarChar(50)
+  description String
+  amount      Decimal?  @db.Decimal(15, 2)
+  status      String    @default("nouvelle") @db.VarChar(30)
+  created_at  DateTime? @default(now()) @db.Timestamp(6)
+  clients     clients?  @relation(fields: [client_id], references: [id], onUpdate: NoAction)
+  users       users     @relation(fields: [created_by], references: [id], onUpdate: NoAction)
+
+  @@index([client_id], map: "idx_demands_client")
+  @@index([created_by], map: "idx_demands_created_by")
+  @@index([status], map: "idx_demands_status")
+  @@index([created_at], map: "idx_demands_created_at")
+}
