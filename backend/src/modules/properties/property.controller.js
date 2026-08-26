@@ -4,7 +4,7 @@ import { z } from 'zod';
 
 const propertySchema = z.object({
 	ownerId: z.string().uuid(),
-	compositions: z.array(z.object({ type: z.enum(['studio', 'une_chambre_salon', 'deux_chambres_salon', 'trois_chambres_salon', 'quatre_chambres_salon', 'villa', 'terrain_nu', 'maison_entiere']), quantity: z.coerce.number().int().positive().max(100) })).min(1),
+	compositions: z.array(z.object({ type: z.enum(['studio', 'une_chambre_salon', 'deux_chambres_salon', 'trois_chambres_salon', 'quatre_chambres_salon', 'villa', 'terrain_nu', 'maison_entiere']), quantity: z.coerce.number().int().positive().max(100), unitAmount: z.coerce.number().positive().max(9999999999999) })).min(1),
 	parentId: z.string().uuid().optional(),
 	address: z.string().trim().min(1),
 	city: z.string().trim().max(100).optional(),

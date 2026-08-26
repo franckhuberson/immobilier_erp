@@ -20,3 +20,12 @@ export async function postDemand(req, res, next) {
     return successResponse(res, await createDemand({ ...result.data, createdBy: req.user.userId }), 201);
   } catch (error) { next(error); }
 }
+
+export async function patchDemandStatus(req, res, next) {
+  try {
+    const result = z.object({ status: z.enum(['traite', 'non_traite', 'annulee']) }).safeParse(req.body);
+    if (!result.success) return res.status(400).json({ success: false, error: 'Statut de demande invalide' });
+    const { database } = await import('../../config/database.js');
+    return successResponse(res, await database.demands.update({ where: { id: req.params.id }, data: { status: result.data.status } }));
+  } catch (error) { next(error); }
+}

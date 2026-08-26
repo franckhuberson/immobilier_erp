@@ -150,6 +150,8 @@ model contracts {
   tenant_id                         String?     @db.Uuid
   owner_id                          String?     @db.Uuid
   client_id                         String?     @db.Uuid
+  composition_id                    String?     @db.Uuid
+  composition_quantity              Int?        
   start_date                        DateTime    @db.Date
   end_date                          DateTime?   @db.Date
   status                            String?     @default("draft") @db.VarChar(50)
@@ -170,6 +172,7 @@ model contracts {
   tenants                           tenants?    @relation(fields: [tenant_id], references: [id], onUpdate: NoAction)
   documents                         documents[]
   payments                          payments[]
+  property_units                    property_units? @relation(fields: [composition_id], references: [id], onUpdate: NoAction)
 
   @@index([agent_id], map: "idx_contracts_agent")
   @@index([client_id], map: "idx_contracts_client")
@@ -180,6 +183,7 @@ model contracts {
   @@index([status], map: "idx_contracts_status")
   @@index([tenant_id], map: "idx_contracts_tenant")
   @@index([contract_type], map: "idx_contracts_type")
+  @@index([composition_id], map: "idx_contracts_composition")
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
@@ -388,7 +392,9 @@ model property_units {
   composition String    @db.VarChar(80)
   quantity    Int        @default(1)
   available_quantity Int @default(1)
+  unit_amount Decimal?   @db.Decimal(15, 2)
   property    properties @relation(fields: [property_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  contracts   contracts[]
   created_at  DateTime?  @default(now()) @db.Timestamp(6)
 
   @@index([property_id], map: "idx_property_units_property")
@@ -489,7 +495,7 @@ model demands {
   demand_type String    @db.VarChar(50)
   description String
   amount      Decimal?  @db.Decimal(15, 2)
-  status      String    @default("nouvelle") @db.VarChar(30)
+  status      String    @default("non_traite") @db.VarChar(30)
   created_at  DateTime? @default(now()) @db.Timestamp(6)
   clients     clients?  @relation(fields: [client_id], references: [id], onUpdate: NoAction)
   users       users     @relation(fields: [created_by], references: [id], onUpdate: NoAction)

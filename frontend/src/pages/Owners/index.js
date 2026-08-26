@@ -1,1 +1,1 @@
-export default function Owners() { return null; }
+export { default } from '../Contacts/ContactFormPage.jsx';

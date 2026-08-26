@@ -6,7 +6,7 @@ const labels = {
   apport_affaires: "Apport d'affaires", prospect: 'Prospect', client: 'Client', draft: 'Brouillon',
   pending_signature: 'En attente de signature', signed: 'Signé', active: 'Actif', especes: 'Espèces',
   virement: 'Virement', cheque: 'Chèque', mobile_money: 'Mobile Money', loyer: 'Loyer', caution: 'Caution',
-  frais_agence: "Frais d'agence", commission: 'Commission', direction: 'Direction', comptable: 'Comptable',
+  frais_agence: "Frais d'agence", commission: 'Commission', administrateur: 'Administrateur', directeur: 'Directeur', direction: 'Direction', comptable: 'Comptable',
   gestionnaire: 'Gestionnaire', agent: 'Agent', secretaire: 'Secrétaire'
 };
 

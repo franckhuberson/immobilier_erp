@@ -1,1 +1,1 @@
-export default function Properties() { return null; }
+export { default } from './PropertyFormPage.jsx';

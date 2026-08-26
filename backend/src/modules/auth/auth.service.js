@@ -1,6 +1,6 @@
 import { signToken } from '../../utils/jwt.js';
 import { database } from '../../config/database.js';
-import { comparePassword } from '../../utils/bcrypt.js';
+import { comparePassword, hashPassword } from '../../utils/bcrypt.js';
 
 export function createSession(user) {
   return {
@@ -27,4 +27,14 @@ export async function authenticate(email, password) {
     throw error;
   }
   return createSession(user);
+}
+
+export async function changeCurrentUserPassword(id, currentPassword, newPassword) {
+  const user = await database.users.findUnique({ where: { id }, select: { password_hash: true, is_active: true } });
+  if (!user || user.is_active === false || !(await comparePassword(currentPassword, user.password_hash))) {
+    const error = new Error('Le mot de passe actuel est incorrect');
+    error.statusCode = 400;
+    throw error;
+  }
+  await database.users.update({ where: { id }, data: { password_hash: await hashPassword(newPassword) } });
 }

@@ -23,7 +23,9 @@ import path from 'node:path';
 
 const app = express();
 app.disable('x-powered-by');
-app.use(helmet());
+app.use(helmet({
+	crossOriginResourcePolicy: { policy: 'cross-origin' }
+}));
 app.use(cors({ origin: environment.frontendUrl, credentials: true }));
 app.use(express.json({ limit: '1mb' }));
 app.use('/uploads', express.static(path.resolve('uploads'), { index: false, maxAge: '1d' }));
@@ -33,7 +35,7 @@ app.get('/health', (_req, res) => res.json({ success: true, message: 'Immobilier
 app.get('/api/health', (_req, res) => res.json({ success: true, message: 'Immobilier ERP API OK' }));
 
 app.use('/api/auth', authRoutes);
-app.use('/api/users', requireAuth, requireRole('direction', 'comptable'), userRoutes);
+app.use('/api/users', requireAuth, requireRole('administrateur', 'directeur', 'direction', 'comptable'), userRoutes);
 app.use('/api/owners', requireAuth, requireRole('direction', 'gestionnaire', 'agent'), ownerRoutes);
 app.use('/api/tenants', requireAuth, requireRole('direction', 'gestionnaire', 'agent'), tenantRoutes);
 app.use('/api/clients', requireAuth, requireRole('direction', 'gestionnaire', 'agent', 'secretaire'), clientRoutes);

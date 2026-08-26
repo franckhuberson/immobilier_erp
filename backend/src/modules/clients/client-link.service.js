@@ -1,15 +1,18 @@
 import { database } from '../../config/database.js';
 import { uppercaseName } from '../../utils/text.js';
 
-export async function linkClientToProperty(clientId, propertyId, createdBy) {
+export async function linkClientToProperty(clientId, propertyId, compositionId, quantity, createdBy, demandId) {
   return database.$transaction(async (transaction) => {
     const [client, property] = await Promise.all([
       transaction.clients.findUnique({ where: { id: clientId } }),
-      transaction.properties.findUnique({ where: { id: propertyId } })
+      transaction.properties.findUnique({ where: { id: propertyId }, include: { compositions: true } })
     ]);
     if (!client) throw Object.assign(new Error('Client introuvable'), { statusCode: 404 });
     if (!property) throw Object.assign(new Error('Bien introuvable'), { statusCode: 404 });
     if (!['loue', 'en_vente'].includes(property.objective)) throw Object.assign(new Error('Le bien doit avoir l’objectif Loué ou En vente'), { statusCode: 400 });
+    const composition = property.compositions.find((item) => item.id === compositionId);
+    if (!composition) throw Object.assign(new Error('Composition non liée à ce bien'), { statusCode: 400 });
+    if (composition.available_quantity < quantity) throw Object.assign(new Error(`Seulement ${composition.available_quantity} unité(s) disponible(s)`), { statusCode: 409 });
 
     const firstName = uppercaseName(client.first_name);
     const lastName = uppercaseName(client.last_name);
@@ -31,6 +34,8 @@ export async function linkClientToProperty(clientId, propertyId, createdBy) {
         reference,
         contract_type: contractType,
         property_id: property.id,
+        composition_id: composition.id,
+        composition_quantity: quantity,
         client_id: client.id,
         tenant_id: property.objective === 'loue' ? partyId : undefined,
         owner_id: property.objective === 'en_vente' ? partyId : undefined,
@@ -40,8 +45,11 @@ export async function linkClientToProperty(clientId, propertyId, createdBy) {
       }
     });
 
-    await transaction.properties.update({ where: { id: property.id }, data: { status: 'non_disponible' } });
+    await transaction.property_units.update({ where: { id: composition.id }, data: { available_quantity: { decrement: quantity } } });
+    const remaining = await transaction.property_units.aggregate({ where: { property_id: property.id }, _sum: { available_quantity: true } });
+    await transaction.properties.update({ where: { id: property.id }, data: { status: Number(remaining._sum.available_quantity || 0) > 0 ? 'disponible' : 'non_disponible' } });
     await transaction.clients.update({ where: { id: client.id }, data: { status: 'client' } });
-    return { contract, partyId, objective: property.objective };
+    if (demandId) await transaction.demands.update({ where: { id: demandId }, data: { status: 'traite' } });
+    return { contract, partyId, objective: property.objective, quantityTaken: quantity };
   });
 }
