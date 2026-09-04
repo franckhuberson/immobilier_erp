@@ -1,4 +1,4 @@
-import { database } from '../config/database.js';
+import prisma from '../config/database.js';
 
 export function resourceHandlers(model, fields, orderBy = { createdAt: 'desc' }) {
   return {
@@ -10,3 +10,8 @@ export function resourceHandlers(model, fields, orderBy = { createdAt: 'desc' })
 function pick(payload, fields) {
   return Object.fromEntries(fields.filter((field) => payload[field] !== undefined).map((field) => [field, payload[field]]));
 }
+
+
+
+
+

@@ -1,0 +1,1 @@
+﻿DROP CONSTRAINT IF EXISTS payments_payment_type_check

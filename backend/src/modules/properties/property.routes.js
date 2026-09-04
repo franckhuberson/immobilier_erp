@@ -7,3 +7,8 @@ router.post('/', propertyPhotosUpload.array('photos', 12), postProperty);
 router.patch('/:id/state', patchPropertyState);
 router.patch('/compositions/:compositionId/availability', patchCompositionAvailability);
 export default router;
+
+
+
+
+

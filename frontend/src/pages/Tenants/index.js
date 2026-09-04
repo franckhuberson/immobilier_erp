@@ -1,1 +1,3 @@
-export default function Tenants() { return null; }
+import TenantDetailPage from './TenantDetailPage.jsx';
+
+export default TenantDetailPage;

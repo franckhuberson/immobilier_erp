@@ -1,8 +1,8 @@
-import { database } from '../../config/database.js';
+import prisma from '../../config/database.js';
 import { uppercaseName } from '../../utils/text.js';
 
 export async function linkClientToProperty(clientId, propertyId, compositionId, quantity, createdBy, demandId) {
-  return database.$transaction(async (transaction) => {
+  return prisma.$transaction(async (transaction) => {
     const [client, property] = await Promise.all([
       transaction.clients.findUnique({ where: { id: clientId } }),
       transaction.properties.findUnique({ where: { id: propertyId }, include: { compositions: true } })
@@ -41,7 +41,7 @@ export async function linkClientToProperty(clientId, propertyId, compositionId, 
         owner_id: property.objective === 'en_vente' ? partyId : undefined,
         start_date: new Date(),
         status: 'active',
-        created_by: createdBy
+        users_contracts_created_byTousers: createdBy
       }
     });
 
@@ -53,3 +53,8 @@ export async function linkClientToProperty(clientId, propertyId, compositionId, 
     return { contract, partyId, objective: property.objective, quantityTaken: quantity };
   });
 }
+
+
+
+
+

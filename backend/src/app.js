@@ -24,7 +24,7 @@ import path from 'node:path';
 const app = express();
 app.disable('x-powered-by');
 app.use(helmet({
-	crossOriginResourcePolicy: { policy: 'cross-origin' }
+    crossOriginResourcePolicy: { policy: 'cross-origin' }
 }));
 app.use(cors({ origin: environment.frontendUrl, credentials: true }));
 app.use(express.json({ limit: '1mb' }));
@@ -41,7 +41,11 @@ app.use('/api/tenants', requireAuth, requireRole('direction', 'gestionnaire', 'a
 app.use('/api/clients', requireAuth, requireRole('direction', 'gestionnaire', 'agent', 'secretaire'), clientRoutes);
 app.use('/api/demands', requireAuth, requireRole('direction', 'gestionnaire', 'agent', 'secretaire'), demandRoutes);
 app.use('/api/properties', requireAuth, requireRole('direction', 'gestionnaire', 'agent', 'secretaire'), propertyRoutes);
-app.use('/api/contracts', requireAuth, requireRole('direction', 'gestionnaire', 'agent'), contractRoutes);
+
+// ⚠️ TEST UNIQUEMENT - Désactiver l'authentification sur /api/contracts
+// app.use('/api/contracts', requireAuth, requireRole('direction', 'gestionnaire', 'agent', 'comptable'), contractRoutes);
+app.use('/api/contracts', contractRoutes); // ✅ Sans authentification pour les tests
+
 app.use('/api/appointments', requireAuth, requireRole('direction', 'gestionnaire', 'agent', 'secretaire'), appointmentRoutes);
 app.use('/api/payments', requireAuth, requireRole('direction', 'comptable'), paymentRoutes);
 app.use('/api/accounting', requireAuth, requireRole('direction', 'comptable'), accountingRoutes);

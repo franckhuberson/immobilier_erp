@@ -1,28 +1,667 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import api from '../../services/api.js';
 import Empty from '../../components/common/Empty.jsx';
 import Loading from '../../components/common/Loading.jsx';
 
-const methods = [['especes', 'Espèces'], ['mobile_money', 'Mobile Money'], ['virement', 'Virement bancaire'], ['cheque', 'Chèque']];
-const kinds = [['loyer', 'Loyer'], ['caution', 'Caution'], ['frais_agence', 'Frais d’agence'], ['penalite', 'Pénalité'], ['avance', 'Avance'], ['commission', 'Commission']];
-const initialForm = { amount: '', method: 'mobile_money', kind: 'loyer', paymentDate: new Date().toISOString().slice(0, 10), reference: '', contractId: '', tenantId: '', propertyId: '', ownerId: '' };
+const methods = [
+  ['especes', 'Espèces'],
+  ['mobile_money', 'Mobile Money'],
+  ['virement', 'Virement bancaire'],
+  ['cheque', 'Chèque']
+];
+
+const feeItems = [
+  { id: 'droit_visite', label: 'Droit de visite', defaultAmount: 5000, requiresClient: true },
+  { id: 'frais_agence', label: "Frais d'agence", defaultAmount: 0 },
+  { id: 'caution', label: 'Caution (2 mois)', defaultAmount: 0, requiresTenant: true, requiresContract: true },
+  { id: 'avance_loyer', label: 'Avance sur loyer', defaultAmount: 0, requiresTenant: true, requiresMonths: true, requiresContract: true },
+  { id: 'frais_dossier', label: 'Frais de dossier', defaultAmount: 5000 },
+  { id: 'loyer', label: 'Loyer mensuel', defaultAmount: 0, requiresTenant: true, requiresMonths: true, requiresContract: true },
+  { id: 'penalite', label: 'Pénalité de retard', defaultAmount: 0, requiresTenant: true, requiresContract: true },
+  { id: 'commission', label: 'Commission', defaultAmount: 0 }
+];
+
+const COMPANY_INFO = {
+  name: 'SIGB',
+  fullName: 'Société Immobilière de Gestion de Biens',
+  logo: '/images/logo.png',
+  phones: '(+225) 05 95 81 33 91 / 01 60 81 78 03 / 27 23 58 44 03',
+  email: 'sigbcisecretariat@gmail.com',
+  website: 'www.sigb-ci.com',
+  address: 'Abidjan, Côte d\'Ivoire',
+  expertises: 'Construction • Gestion de biens • Location & Vente • Aménagement foncier • Entretien'
+};
+
 const money = (value) => `${Number(value || 0).toLocaleString('fr-FR')} F CFA`;
 const date = (value) => value ? new Intl.DateTimeFormat('fr-FR').format(new Date(value)) : '—';
-const name = (person) => person ? `${person.first_name || ''} ${person.last_name || ''}`.trim() : '—';
+
+const monthNames = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
+
+function getPersonName(person) {
+  if (!person) return '—';
+  if (person.fullName) return person.fullName;
+  if (person.name) return person.name;
+  const firstName = person.first_name || person.firstName || '';
+  const lastName = person.last_name || person.lastName || '';
+  return `${firstName} ${lastName}`.trim() || '—';
+}
+
+function getPaymentPersonName(payment) {
+  if (payment.tenantName) return payment.tenantName;
+  if (payment.clientName) return payment.clientName;
+  if (payment.ownerName) return payment.ownerName;
+  if (payment.tenants) return getPersonName(payment.tenants);
+  if (payment.clients) return getPersonName(payment.clients);
+  if (payment.owners) return getPersonName(payment.owners);
+  return '—';
+}
 
 export default function PaymentPage({ onResult }) {
-  const [payments, setPayments] = useState([]); const [contracts, setContracts] = useState([]); const [tenants, setTenants] = useState([]); const [properties, setProperties] = useState([]); const [owners, setOwners] = useState([]);
-  const [form, setForm] = useState(initialForm); const [open, setOpen] = useState(false); const [loading, setLoading] = useState(true); const [saving, setSaving] = useState(false); const [methodFilter, setMethodFilter] = useState('all');
-  async function load() { setLoading(true); try { const [paymentResponse, contractResponse, tenantResponse, propertyResponse, ownerResponse] = await Promise.all([api.get('/payments'), api.get('/contracts'), api.get('/tenants'), api.get('/properties'), api.get('/owners')]); setPayments(paymentResponse.data.data); setContracts(contractResponse.data.data); setTenants(tenantResponse.data.data); setProperties(propertyResponse.data.data); setOwners(ownerResponse.data.data); } catch (error) { onResult(error.response?.data?.error || 'Encaissements indisponibles'); } finally { setLoading(false); } }
+  const [payments, setPayments] = useState([]);
+  const [clients, setClients] = useState([]);
+  const [tenants, setTenants] = useState([]);
+  const [owners, setOwners] = useState([]);
+  const [contracts, setContracts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [open, setOpen] = useState(false);
+  
+  const [form, setForm] = useState({
+    method: 'especes',
+    paymentDate: new Date().toISOString().slice(0, 10),
+    clientId: '',
+    tenantId: '',
+    ownerId: '',
+    contractId: '',
+    selectedFees: {},
+    months: {}
+  });
+
+  async function load() {
+    try {
+      console.log('🔄 [DEBUG] Chargement des données...');
+      
+      const [payRes, cliRes, tenRes, ownRes, conRes] = await Promise.all([
+        api.get('/payments'),
+        api.get('/clients'),
+        api.get('/tenants'),
+        api.get('/owners'),
+        api.get('/contracts')
+      ]);
+      
+      console.log('📦 [DEBUG] Payments bruts:', JSON.stringify(payRes.data, null, 2));
+      console.log('📦 [DEBUG] Contracts bruts:', JSON.stringify(conRes.data, null, 2));
+      
+      const norm = (res) => {
+        const d = res.data || res;
+        if (Array.isArray(d)) return d;
+        if (Array.isArray(d?.data)) return d.data;
+        if (Array.isArray(d?.payments)) return d.payments;
+        return [];
+      };
+      
+      const paymentsData = norm(payRes);
+      const contractsData = norm(conRes);
+      
+      console.log('✅ [DEBUG] Payments normalisés:', paymentsData.length, 'éléments');
+      console.log('✅ [DEBUG] Contracts normalisés:', contractsData.length, 'éléments');
+      
+      // Vérifier si les paiements ont la relation contracts
+      paymentsData.forEach((p, i) => {
+        console.log(`🔍 [DEBUG] Payment ${i}:`, {
+          id: p.id,
+          receipt: p.receipt_number || p.reference,
+          contract_id: p.contract_id,
+          contracts: p.contracts || null,
+          contractRef: p.contracts?.reference || p.contract_reference || 'AUCUN'
+        });
+      });
+      
+      setPayments(paymentsData);
+      setClients(norm(cliRes));
+      setTenants(norm(tenRes));
+      setOwners(norm(ownRes));
+      setContracts(contractsData);
+    } catch (e) {
+      console.error('❌ [DEBUG] Erreur load:', e);
+    } finally {
+      setLoading(false);
+    }
+  }
+
   useEffect(() => { load(); }, []);
-  const visible = useMemo(() => methodFilter === 'all' ? payments : payments.filter((payment) => payment.payment_method === methodFilter), [payments, methodFilter]);
-  function update(event) { setForm({ ...form, [event.target.name]: event.target.value }); }
-  function selectContract(event) { const contractId = event.target.value; const contract = contracts.find((item) => item.id === contractId); setForm({ ...form, contractId, propertyId: contract?.property_id || '', tenantId: contract?.tenant_id || '', ownerId: contract?.owner_id || '' }); }
-  async function submit(event) { event.preventDefault(); setSaving(true); try { const payload = Object.fromEntries(Object.entries(form).filter(([, value]) => value !== '')); await api.post('/payments', payload); setForm(initialForm); setOpen(false); onResult('Encaissement enregistré et écriture comptable créée', 'success'); load(); } catch (error) { onResult(error.response?.data?.error || 'Enregistrement impossible'); } finally { setSaving(false); } }
-  const monthTotal = payments.filter((payment) => new Date(payment.payment_date).getMonth() === new Date().getMonth()).reduce((total, payment) => total + Number(payment.amount || 0), 0);
-  return <section><div className="section-head"><div><p className="eyebrow">TRÉSORERIE</p><h2>Encaissements</h2><p className="muted">Enregistrez et suivez les paiements reçus.</p></div><div className="section-actions"><select className="status-filter" value={methodFilter} onChange={(event) => setMethodFilter(event.target.value)}><option value="all">Tous les moyens</option>{methods.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select><button className="primary" onClick={() => setOpen(!open)}>＋ {open ? 'Fermer' : 'Enregistrer un paiement'}</button></div></div>
-    <div className="finance-metrics"><div><span>Encaissements ce mois</span><strong>{money(monthTotal)}</strong></div><div><span>Nombre d’opérations</span><strong>{payments.length}</strong></div><div><span>Dernier encaissement</span><strong>{payments[0] ? money(payments[0].amount) : '—'}</strong></div></div>
-    {open && <form className="finance-form" onSubmit={submit}><div className="finance-form-head"><div><p className="eyebrow">NOUVEL ENCAISSEMENT</p><h3>Informations de paiement</h3></div><p>Une écriture comptable est créée automatiquement.</p></div><div className="finance-fields"><label>Montant (F CFA) <b>*</b><input type="number" name="amount" min="1" required value={form.amount} onChange={update} placeholder="Ex. 150000" /></label><label>Moyen de paiement <b>*</b><select name="method" value={form.method} onChange={update}>{methods.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><label>Nature <select name="kind" value={form.kind} onChange={update}>{kinds.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><label>Date du paiement <b>*</b><input type="date" name="paymentDate" required value={form.paymentDate} onChange={update} /></label><label>Contrat <select name="contractId" value={form.contractId} onChange={selectContract}><option value="">Sélectionner</option>{contracts.map((contract) => <option key={contract.id} value={contract.id}>{contract.reference}</option>)}</select></label><label>Locataire <select name="tenantId" value={form.tenantId} onChange={update}><option value="">Non renseigné</option>{tenants.map((tenant) => <option key={tenant.id} value={tenant.id}>{name(tenant)}</option>)}</select></label><label>Bien <select name="propertyId" value={form.propertyId} onChange={update}><option value="">Non renseigné</option>{properties.map((property) => <option key={property.id} value={property.id}>{property.reference} · {property.address}</option>)}</select></label><label>Propriétaire <select name="ownerId" value={form.ownerId} onChange={update}><option value="">Non renseigné</option>{owners.map((owner) => <option key={owner.id} value={owner.id}>{owner.fullName || name(owner)}</option>)}</select></label><label>Référence / reçu<input name="reference" value={form.reference} onChange={update} placeholder="Générée automatiquement" /></label></div><div className="finance-actions"><button type="button" className="secondary" onClick={() => setOpen(false)}>Annuler</button><button className="primary" disabled={saving}>{saving ? 'Enregistrement...' : 'Valider l’encaissement'}</button></div></form>}
-    <div className="finance-table-panel"><div className="finance-table-head"><div><h3>Historique des encaissements</h3><p>{visible.length} opération{visible.length > 1 ? 's' : ''}</p></div></div>{loading ? <Loading /> : visible.length ? <div className="table-scroll"><table className="finance-table"><thead><tr><th>Reçu</th><th>Date</th><th>Locataire / bien</th><th>Nature</th><th>Moyen</th><th>Montant</th></tr></thead><tbody>{visible.map((payment) => <tr key={payment.id}><td><strong>{payment.reference || payment.receiptNumber}</strong></td><td>{date(payment.payment_date)}</td><td><strong>{name(payment.tenants)}</strong><small>{payment.properties?.reference || '—'}</small></td><td>{kinds.find(([value]) => value === payment.payment_type)?.[1] || payment.payment_type || '—'}</td><td>{methods.find(([value]) => value === payment.payment_method)?.[1] || payment.payment_method || '—'}</td><td className="amount-positive">{money(payment.amount)}</td></tr>)}</tbody></table></div> : <Empty text="Aucun encaissement enregistré." />}</div>
-  </section>;
+
+  function update(e) {
+    setForm({ ...form, [e.target.name]: e.target.value });
+  }
+
+  function selectPerson(e) {
+    const { name: fieldName, value } = e.target;
+    console.log('🔍 [DEBUG] selectPerson:', fieldName, value);
+    
+    if (fieldName === 'clientId' && value) {
+      setForm({ ...form, clientId: value, tenantId: '', ownerId: '', contractId: '' });
+    } else if (fieldName === 'tenantId' && value) {
+      setForm({ ...form, tenantId: value, clientId: '', ownerId: '', contractId: '' });
+    } else if (fieldName === 'ownerId' && value) {
+      setForm({ ...form, ownerId: value, clientId: '', tenantId: '', contractId: '' });
+    } else {
+      setForm({ ...form, [fieldName]: value });
+    }
+  }
+
+  const personContracts = contracts.filter(c => {
+    if (form.tenantId) return String(c.tenant_id) === String(form.tenantId);
+    if (form.ownerId) return String(c.owner_id) === String(form.ownerId);
+    return false;
+  });
+  
+  console.log('🔍 [DEBUG] personContracts pour', form.tenantId || form.ownerId, ':', personContracts.length, 'contrats');
+
+  function selectContract(e) {
+    console.log('🔍 [DEBUG] selectContract:', e.target.value);
+    setForm({ ...form, contractId: e.target.value });
+  }
+
+  function toggleFee(feeId) {
+    const selectedFees = { ...form.selectedFees };
+    if (selectedFees[feeId] !== undefined) {
+      delete selectedFees[feeId];
+    } else {
+      const fee = feeItems.find(f => f.id === feeId);
+      selectedFees[feeId] = fee?.defaultAmount || 0;
+    }
+    setForm({ ...form, selectedFees });
+  }
+
+  function updateFeeAmount(feeId, amount) {
+    const selectedFees = { ...form.selectedFees };
+    selectedFees[feeId] = Number(amount) || 0;
+    setForm({ ...form, selectedFees });
+  }
+
+  function addMonth(feeId) {
+    const months = { ...form.months };
+    if (!months[feeId]) months[feeId] = [];
+    months[feeId].push({ month: new Date().getMonth() + 1, year: new Date().getFullYear() });
+    setForm({ ...form, months });
+  }
+
+  function removeMonth(feeId, index) {
+    const months = { ...form.months };
+    if (months[feeId]) {
+      months[feeId].splice(index, 1);
+      if (months[feeId].length === 0) delete months[feeId];
+    }
+    setForm({ ...form, months });
+  }
+
+  function updateMonth(feeId, index, field, value) {
+    const months = { ...form.months };
+    if (months[feeId] && months[feeId][index]) {
+      months[feeId][index][field] = Number(value);
+    }
+    setForm({ ...form, months });
+  }
+
+  const totalAmount = Object.values(form.selectedFees).reduce((sum, amount) => sum + (Number(amount) || 0), 0);
+
+  function feeNeedsMonths(feeId) {
+    const fee = feeItems.find(f => f.id === feeId);
+    return fee?.requiresMonths || false;
+  }
+
+  function getContractRef(payment) {
+    console.log('🔍 [DEBUG] getContractRef pour payment:', {
+      id: payment?.id,
+      contracts: payment?.contracts,
+      contract_reference: payment?.contract_reference,
+      contractReference: payment?.contractReference,
+      contract_id: payment?.contract_id
+    });
+    
+    if (!payment) return '';
+    if (payment.contracts?.reference) return payment.contracts.reference;
+    if (payment.contract_reference) return payment.contract_reference;
+    if (payment.contractReference) return payment.contractReference;
+    return '';
+  }
+
+  function generateReceiptHTML(payment) {
+    const receiptNumber = payment.receipt_number || payment.receiptNumber || payment.reference || payment.id;
+    const personName = getPaymentPersonName(payment);
+    const methodLabel = payment.payment_method || payment.paymentMethod || '—';
+    const paymentTypeLabel = payment.payment_type || payment.paymentType || 'Paiement';
+    const amountFormatted = money(payment.amount);
+    const dateFormatted = date(payment.payment_date || payment.paymentDate);
+    
+    const contractRef = getContractRef(payment);
+    console.log('🔍 [DEBUG] contractRef récupéré:', contractRef);
+    
+    const periodMonth = payment.period_month || null;
+    const periodYear = payment.period_year || null;
+    
+    let periodLabel = '';
+    if (periodMonth && periodYear) {
+      periodLabel = `${monthNames[periodMonth - 1]} ${periodYear}`;
+    }
+    
+    const descriptionLabel = periodLabel ? `${paymentTypeLabel} - ${periodLabel}` : paymentTypeLabel;
+    
+    const contractRow = contractRef 
+      ? `<div class="info-row"><span class="info-label">N° Contrat :</span><span class="info-value">${contractRef}</span></div>` 
+      : '';
+    
+    const periodRow = periodLabel 
+      ? `<div class="info-row"><span class="info-label">Période :</span><span class="info-value">${periodLabel}</span></div>` 
+      : '';
+    
+    return `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Reçu ${receiptNumber} - SIGB</title><style>
+      @page { size: A4 landscape; margin: 8mm; }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      body { font-family: 'Segoe UI', Arial, sans-serif; margin: 0; padding: 0; display: flex; min-height: 100vh; background: #f5f5f5; }
+      .receipt-container { display: flex; width: 100%; gap: 0; background: #fff; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+      .receipt-part { flex: 1; padding: 25px; font-size: 11px; position: relative; }
+      .receipt-part.client { border-right: 2px dashed #1a5276; background: #fff; }
+      .receipt-part.souche { background: #f8f9fa; }
+      .watermark { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%) rotate(-25deg); font-size: 60px; color: rgba(26,82,118,0.06); font-weight: bold; pointer-events: none; text-transform: uppercase; letter-spacing: 5px; }
+      .header { text-align: center; margin-bottom: 20px; padding-bottom: 15px; border-bottom: 2px solid #1a5276; }
+      .header-top { display: flex; align-items: center; justify-content: center; gap: 12px; margin-bottom: 8px; }
+      .logo { width: 55px; height: 55px; object-fit: contain; border-radius: 50%; border: 2px solid #1a5276; padding: 3px; background: #fff; }
+      .company-name { font-size: 20px; font-weight: bold; color: #1a5276; letter-spacing: 2px; }
+      .company-full-name { font-size: 10px; color: #1a5276; font-weight: 600; }
+      .company-contact { font-size: 8px; color: #666; margin-top: 3px; }
+      .company-expertises { font-size: 7px; color: #888; margin-top: 2px; font-style: italic; }
+      .title { text-align: center; font-size: 13px; font-weight: bold; margin: 15px 0; text-transform: uppercase; color: #1a5276; background: #eaf2f8; padding: 8px; border-radius: 4px; letter-spacing: 1px; }
+      .info { margin: 15px 0; background: #fff; border: 1px solid #e0e0e0; border-radius: 6px; padding: 12px; }
+      .info-row { display: flex; justify-content: space-between; margin: 4px 0; font-size: 10px; }
+      .info-label { color: #666; font-weight: 600; }
+      .info-value { color: #1a5276; font-weight: bold; }
+      table { width: 100%; border-collapse: collapse; margin: 15px 0; border-radius: 6px; overflow: hidden; }
+      th { background: #1a5276; color: #fff; padding: 8px; text-align: left; font-size: 9px; text-transform: uppercase; }
+      td { padding: 8px; font-size: 10px; border-bottom: 1px solid #e0e0e0; }
+      .total-row { font-weight: bold; font-size: 12px; background: #eaf2f8; color: #1a5276; }
+      .footer { margin-top: 20px; text-align: center; font-size: 8px; color: #888; font-style: italic; }
+      .signature { margin-top: 30px; text-align: right; font-size: 9px; }
+      .signature-line { display: inline-block; width: 180px; border-top: 1px solid #1a5276; margin-top: 35px; text-align: center; padding-top: 5px; font-weight: bold; color: #1a5276; }
+      .separator { width: 3px; background: repeating-linear-gradient(to bottom, #1a5276 0, #1a5276 8px, transparent 8px, transparent 16px); }
+    </style></head><body>
+    <div class="receipt-container">
+      <div class="receipt-part client">
+        <div class="header">
+          <div class="header-top"><img src="${COMPANY_INFO.logo}" alt="SIGB" class="logo" onerror="this.style.display='none'"/><div><div class="company-name">${COMPANY_INFO.name}</div><div class="company-full-name">${COMPANY_INFO.fullName}</div></div></div>
+          <div class="company-contact">📞 ${COMPANY_INFO.phones} | ✉️ ${COMPANY_INFO.email}</div>
+          <div class="company-contact">🌐 ${COMPANY_INFO.website}</div>
+          <div class="company-expertises">${COMPANY_INFO.expertises}</div>
+        </div>
+        <div class="title">REÇU DE PAIEMENT - CLIENT</div>
+        <div class="info">
+          <div class="info-row"><span class="info-label">N° Reçu :</span><span class="info-value">${receiptNumber}</span></div>
+          <div class="info-row"><span class="info-label">Date :</span><span class="info-value">${dateFormatted}</span></div>
+          <div class="info-row"><span class="info-label">Reçu de :</span><span class="info-value">${personName}</span></div>
+          ${contractRow}
+          ${periodRow}
+          <div class="info-row"><span class="info-label">Mode de paiement :</span><span class="info-value">${methodLabel}</span></div>
+        </div>
+        <table>
+          <thead><tr><th>Désignation</th><th style="text-align:right;">Montant</th></tr></thead>
+          <tbody><tr><td>${descriptionLabel}</td><td style="text-align:right;">${amountFormatted}</td></tr></tbody>
+          <tfoot><tr class="total-row"><td>TOTAL</td><td style="text-align:right;">${amountFormatted}</td></tr></tfoot>
+        </table>
+        <div class="footer"><p>Nous vous remercions pour votre confiance.</p><p>N'hésitez pas à repasser nous voir.</p></div>
+        <div class="signature"><p>Signature et cachet de l'agence</p><div class="signature-line">SIGB</div></div>
+      </div>
+      <div class="separator"></div>
+      <div class="receipt-part souche">
+        <div class="watermark">SOUCHE</div>
+        <div class="header">
+          <div class="header-top"><img src="${COMPANY_INFO.logo}" alt="SIGB" class="logo" onerror="this.style.display='none'"/><div><div class="company-name">${COMPANY_INFO.name}</div><div class="company-full-name">${COMPANY_INFO.fullName}</div></div></div>
+          <div class="company-contact">SOUCHE - ARCHIVE INTERNE</div>
+        </div>
+        <div class="title">REÇU DE PAIEMENT - SOUCHE</div>
+        <div class="info">
+          <div class="info-row"><span class="info-label">N° Reçu :</span><span class="info-value">${receiptNumber}</span></div>
+          <div class="info-row"><span class="info-label">Date :</span><span class="info-value">${dateFormatted}</span></div>
+          <div class="info-row"><span class="info-label">Reçu de :</span><span class="info-value">${personName}</span></div>
+          ${contractRow}
+          ${periodRow}
+          <div class="info-row"><span class="info-label">Mode :</span><span class="info-value">${methodLabel}</span></div>
+          <div class="info-row"><span class="info-label">Agent :</span><span class="info-value">${payment.recordedByName || '—'}</span></div>
+        </div>
+        <table>
+          <thead><tr><th>Désignation</th><th style="text-align:right;">Montant</th></tr></thead>
+          <tbody><tr><td>${descriptionLabel}</td><td style="text-align:right;">${amountFormatted}</td></tr></tbody>
+          <tfoot><tr class="total-row"><td>TOTAL</td><td style="text-align:right;">${amountFormatted}</td></tr></tfoot>
+        </table>
+        <div class="footer"><p>Document interne - À conserver pour la comptabilité</p></div>
+        <div class="signature"><p>Signature de l'agent</p><div class="signature-line">Agent</div></div>
+      </div>
+    </div>
+    </body></html>`;
+  }
+
+  function downloadReceiptPDF(payment) {
+    const receiptNumber = payment.receipt_number || payment.receiptNumber || payment.reference || payment.id;
+    const htmlContent = generateReceiptHTML(payment);
+    const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `Recu_SIGB_${receiptNumber}.html`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    onResult?.('Reçu téléchargé', 'success');
+  }
+
+  function printReceipt(payment) {
+    const htmlContent = generateReceiptHTML(payment);
+    const printWindow = window.open('', '_blank', 'width=1100,height=700');
+    if (!printWindow) return;
+    const htmlWithButton = htmlContent.replace('</body>', `<div style="text-align:center;margin:15px 0;position:fixed;bottom:10px;left:50%;transform:translateX(-50%);z-index:1000;"><button onclick="window.print()" style="padding:12px 40px;background:#1a5276;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:16px;font-weight:bold;">🖨️ Imprimer le reçu</button></div></body>`);
+    printWindow.document.write(htmlWithButton);
+    printWindow.document.close();
+  }
+
+  async function submit(e) {
+    e.preventDefault();
+    
+    console.log('📤 [DEBUG] Submit - form complet:', JSON.stringify(form, null, 2));
+    console.log('📤 [DEBUG] contractId:', form.contractId);
+    
+    const hasDroitVisite = form.selectedFees['droit_visite'] !== undefined;
+    const hasLoyer = form.selectedFees['loyer'] !== undefined;
+    const hasAvance = form.selectedFees['avance_loyer'] !== undefined;
+    const hasCaution = form.selectedFees['caution'] !== undefined;
+    const hasPenalite = form.selectedFees['penalite'] !== undefined;
+    
+    if (hasDroitVisite && !form.clientId) {
+      onResult?.('Sélectionnez un client pour le droit de visite', 'error');
+      return;
+    }
+    
+    if ((hasLoyer || hasAvance || hasCaution || hasPenalite) && !form.tenantId) {
+      onResult?.('Sélectionnez un locataire', 'error');
+      return;
+    }
+    
+    if ((hasLoyer || hasAvance || hasCaution || hasPenalite) && !form.contractId) {
+      onResult?.('Sélectionnez un contrat', 'error');
+      return;
+    }
+    
+    for (const feeId of ['loyer', 'avance_loyer']) {
+      if (form.selectedFees[feeId] !== undefined) {
+        if (!form.months[feeId] || form.months[feeId].length === 0) {
+          onResult?.(`Précisez les mois pour ${feeItems.find(f => f.id === feeId)?.label}`, 'error');
+          return;
+        }
+      }
+    }
+    
+    if (Object.keys(form.selectedFees).length === 0) {
+      onResult?.('Cochez au moins une nature', 'error');
+      return;
+    }
+    
+    if (totalAmount <= 0) {
+      onResult?.('Montant total invalide', 'error');
+      return;
+    }
+    
+    setSaving(true);
+    
+    try {
+      const paymentDateTime = new Date(form.paymentDate + 'T12:00:00.000Z').toISOString();
+      
+      const promises = Object.entries(form.selectedFees)
+        .filter(([, amount]) => Number(amount) > 0)
+        .map(async ([feeId, amount]) => {
+          const base = {
+            amount: Number(amount),
+            paymentMethod: form.method,
+            paymentDate: paymentDateTime,
+            notes: ''
+          };
+          
+          if (feeId === 'droit_visite') {
+            return api.post('/payments/visit', {
+              ...base,
+              clientId: String(form.clientId),
+              propertyId: null
+            });
+          } else if (feeId === 'loyer' || feeId === 'avance_loyer') {
+            const months = form.months[feeId] || [];
+            console.log('📤 [DEBUG] Envoi loyer avec contractId:', form.contractId);
+            return Promise.all(months.map(m => 
+              api.post('/payments/rent', {
+                ...base,
+                tenantId: String(form.tenantId),
+                propertyId: null,
+                propertyUnitId: null,
+                contractId: String(form.contractId),
+                month: m.month,
+                year: m.year
+              })
+            ));
+          } else {
+            console.log('📤 [DEBUG] Envoi manuel avec contractId:', form.contractId);
+            return api.post('/payments/manual', {
+              ...base,
+              paymentType: feeId,
+              tenantId: form.tenantId || null,
+              clientId: form.clientId || null,
+              propertyId: null,
+              contractId: form.contractId ? String(form.contractId) : null,
+              reference: null
+            });
+          }
+        });
+      
+      const responses = await Promise.all(promises.flat());
+      console.log('✅ [DEBUG] Réponses reçues:', responses.length);
+      console.log('✅ [DEBUG] Première réponse:', JSON.stringify(responses[0]?.data, null, 2));
+      
+      onResult?.(`${responses.length} versement(s) enregistré(s)`, 'success');
+      
+      setForm({
+        method: 'especes',
+        paymentDate: new Date().toISOString().slice(0, 10),
+        clientId: '',
+        tenantId: '',
+        ownerId: '',
+        contractId: '',
+        selectedFees: {},
+        months: {}
+      });
+      setOpen(false);
+      await load();
+      
+      if (responses[0]?.data?.payment) {
+        setTimeout(() => { printReceipt(responses[0].data.payment); }, 500);
+      }
+      
+    } catch (error) {
+      console.error('❌ [DEBUG] Erreur:', error.response?.data || error.message);
+      onResult?.(error.response?.data?.error || error.message || 'Erreur');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (loading) return <Loading />;
+
+  return (
+    <section>
+      <div className="section-head">
+        <div>
+          <p className="eyebrow">TRÉSORERIE</p>
+          <h2>Versements</h2>
+        </div>
+        <button className="primary" onClick={() => setOpen(!open)}>
+          ＋ {open ? 'Fermer' : 'Nouveau versement'}
+        </button>
+      </div>
+
+      {open && (
+        <form className="form-panel" onSubmit={submit}>
+          <h3>Nouveau versement</h3>
+          
+          <div className="form-grid two-cols">
+            <label>
+              Client (droit de visite, frais...)
+              <select name="clientId" value={form.clientId} onChange={selectPerson} disabled={!!form.tenantId || !!form.ownerId}>
+                <option value="">—</option>
+                {clients.map(c => <option key={c.id} value={c.id}>{getPersonName(c)}</option>)}
+              </select>
+            </label>
+            
+            <label>
+              Locataire (loyer, caution...)
+              <select name="tenantId" value={form.tenantId} onChange={selectPerson} disabled={!!form.clientId || !!form.ownerId}>
+                <option value="">—</option>
+                {tenants.map(t => <option key={t.id} value={t.id}>{getPersonName(t)}</option>)}
+              </select>
+            </label>
+          </div>
+
+          <label>
+            Propriétaire (reversement)
+            <select name="ownerId" value={form.ownerId} onChange={selectPerson} disabled={!!form.clientId || !!form.tenantId}>
+              <option value="">—</option>
+              {owners.map(o => <option key={o.id} value={o.id}>{getPersonName(o)}</option>)}
+            </select>
+          </label>
+
+          {/* ✅ Contrat pour locataires et propriétaires UNIQUEMENT */}
+          {(form.tenantId || form.ownerId) && (
+            <label>
+              Contrat *
+              <select name="contractId" value={form.contractId} onChange={selectContract}>
+                <option value="">Sélectionner un contrat</option>
+                {personContracts.map(c => (
+                  <option key={c.id} value={c.id}>
+                    {c.reference || `Contrat ${c.id}`}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+
+          <div className="fee-selection">
+            <h4>Natures * (plusieurs possible)</h4>
+            <div className="fee-grid">
+              {feeItems.map(fee => (
+                <div key={fee.id} className={`fee-item ${form.selectedFees[fee.id] !== undefined ? 'selected' : ''}`}>
+                  <label className="fee-checkbox">
+                    <input type="checkbox" checked={form.selectedFees[fee.id] !== undefined} onChange={() => toggleFee(fee.id)} />
+                    <span><strong>{fee.label}</strong></span>
+                  </label>
+                  
+                  {form.selectedFees[fee.id] !== undefined && (
+                    <input type="number" min="0" value={form.selectedFees[fee.id]} onChange={(e) => updateFeeAmount(fee.id, e.target.value)} placeholder="Montant" />
+                  )}
+                  
+                  {form.selectedFees[fee.id] !== undefined && feeNeedsMonths(fee.id) && (
+                    <div className="months-selector">
+                      <p className="months-label">Mois concernés :</p>
+                      {(form.months[fee.id] || []).map((m, index) => (
+                        <div key={index} className="month-row">
+                          <select value={m.month} onChange={(e) => updateMonth(fee.id, index, 'month', e.target.value)}>
+                            {monthNames.map((name, i) => <option key={i} value={i + 1}>{name}</option>)}
+                          </select>
+                          <select value={m.year} onChange={(e) => updateMonth(fee.id, index, 'year', e.target.value)}>
+                            {[2024, 2025, 2026, 2027, 2028].map(y => <option key={y} value={y}>{y}</option>)}
+                          </select>
+                          <button type="button" className="btn-remove-month" onClick={() => removeMonth(fee.id, index)}>✕</button>
+                        </div>
+                      ))}
+                      <button type="button" className="btn-add-month" onClick={() => addMonth(fee.id)}>＋ Ajouter un mois</button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+            <div className="fee-total">
+              <span>Total :</span>
+              <strong>{money(totalAmount)}</strong>
+            </div>
+          </div>
+
+          <div className="form-grid two-cols">
+            <label>
+              Mode *
+              <select name="method" value={form.method} onChange={update}>
+                {methods.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              </select>
+            </label>
+            <label>
+              Date *
+              <input type="date" name="paymentDate" required value={form.paymentDate} onChange={update} />
+            </label>
+          </div>
+
+          <div className="form-actions">
+            <button type="button" className="secondary" onClick={() => setOpen(false)}>Annuler</button>
+            <button type="submit" className="primary" disabled={saving || totalAmount <= 0}>
+              {saving ? 'Enregistrement...' : `✓ Valider (${money(totalAmount)})`}
+            </button>
+          </div>
+        </form>
+      )}
+
+      <div className="table-panel">
+        <div className="table-title">
+          <h3>Historique</h3>
+          <p>{payments.length} opération(s)</p>
+        </div>
+        {payments.length ? (
+          <table>
+            <thead>
+              <tr>
+                <th>N° Reçu</th>
+                <th>Date</th>
+                <th>Personne</th>
+                <th>Contrat</th>
+                <th>Montant</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {payments.map(p => (
+                <tr key={p.id}>
+                  <td><strong>{p.receipt_number || p.receiptNumber || p.reference || p.id}</strong></td>
+                  <td>{date(p.payment_date || p.paymentDate)}</td>
+                  <td>{getPaymentPersonName(p)}</td>
+                  <td>{getContractRef(p) || '—'}</td>
+                  <td>{money(p.amount)}</td>
+                  <td>
+                    <div style={{ display: 'flex', gap: '6px' }}>
+                      <button className="btn-download" onClick={() => downloadReceiptPDF(p)}>📥 Télécharger</button>
+                      <button className="btn-print" onClick={() => printReceipt(p)}>🖨️ Imprimer</button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : <Empty text="Aucun versement." />}
+      </div>
+      
+      <style>{`
+        .btn-download { background: #e8f5ed; border: 1px solid #63a17c; border-radius: 4px; padding: 4px 10px; cursor: pointer; font-size: 11px; color: #28714e; white-space: nowrap; }
+        .btn-download:hover { background: #d0e8d8; }
+        .btn-print { background: #f0f4f8; border: 1px solid #d0d8e0; border-radius: 4px; padding: 4px 10px; cursor: pointer; font-size: 11px; color: #285c6d; white-space: nowrap; }
+        .btn-print:hover { background: #e0e8f0; }
+        .months-selector { margin-top: 8px; padding: 8px; background: #f8f9fa; border-radius: 4px; }
+        .months-label { font-size: 10px; color: #666; margin-bottom: 4px; }
+        .month-row { display: flex; gap: 6px; margin-bottom: 4px; align-items: center; }
+        .month-row select { padding: 4px; font-size: 10px; border: 1px solid #ddd; border-radius: 3px; }
+        .btn-remove-month { background: #fff0ed; border: none; border-radius: 3px; padding: 4px 8px; cursor: pointer; color: #a44231; font-size: 10px; }
+        .btn-add-month { background: #e8f5ed; border: 1px solid #63a17c; border-radius: 3px; padding: 4px 10px; cursor: pointer; color: #28714e; font-size: 10px; margin-top: 4px; }
+        .btn-add-month:hover { background: #d0e8d8; }
+      `}</style>
+    </section>
+  );
 }

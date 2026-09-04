@@ -1,5 +1,5 @@
 import nodemailer from 'nodemailer';
-import { database } from '../../config/database.js';
+import prisma from '../../config/database.js';
 import { environment } from '../../config/environment.js';
 
 const transporter = nodemailer.createTransport({
@@ -13,7 +13,7 @@ const transporter = nodemailer.createTransport({
 });
 
 export function listNotifications() {
-	return database.notifications.findMany({ orderBy: { created_at: 'desc' } });
+	return prisma.notifications.findMany({ orderBy: { created_at: 'desc' } });
 }
 
 export async function sendEmail({ to, subject, text, html }) {
@@ -23,7 +23,7 @@ export async function sendEmail({ to, subject, text, html }) {
 		throw error;
 	}
 
-	const notification = await database.notifications.create({
+	const notification = await prisma.notifications.create({
 		data: { channel: 'email', subject, body: text || html || '', status: 'pending' }
 	});
 
@@ -36,12 +36,17 @@ export async function sendEmail({ to, subject, text, html }) {
 			html
 		});
 
-		return database.notifications.update({
+		return prisma.notifications.update({
 			where: { id: notification.id },
 			data: { status: 'sent', sent_at: new Date() }
 		});
 	} catch (error) {
-		await database.notifications.update({ where: { id: notification.id }, data: { status: 'failed', error_message: error.message } });
+		await prisma.notifications.update({ where: { id: notification.id }, data: { status: 'failed', error_message: error.message } });
 		throw error;
 	}
 }
+
+
+
+
+

@@ -1,22 +1,201 @@
-import { database } from '../../config/database.js';
+import prisma from '../../config/database.js';
+import { uppercaseName } from '../../utils/text.js';
 
 export async function listTenants() {
-	const tenants = await database.tenants.findMany({ orderBy: { created_at: 'desc' } });
-	const propertyIds = tenants.map((tenant) => tenant.current_property_id).filter(Boolean);
-	const tenantIds = tenants.map((tenant) => tenant.id);
-	const properties = propertyIds.length ? await database.properties.findMany({ where: { id: { in: propertyIds } }, include: { owners: { select: { first_name: true, last_name: true } }, compositions: true } }) : [];
-	const propertyById = new Map(properties.map((property) => [property.id, property]));
-	const contracts = await database.contracts.findMany({ where: { tenant_id: { in: tenantIds }, composition_id: { not: null } }, orderBy: { created_at: 'desc' } });
-	const contractByTenant = new Map(contracts.map((contract) => [contract.tenant_id, contract]));
-	return tenants.map((tenant) => {
-		const property = propertyById.get(tenant.current_property_id);
-		const contract = contractByTenant.get(tenant.id);
-		const selectedComposition = contract ? property?.compositions.find((item) => item.id === contract.composition_id) : null;
-		return { ...tenant, fullName: `${tenant.first_name} ${tenant.last_name}`, property: property ? { reference: property.reference, name: property.name, quartier: property.address, city: property.city, status: property.status, objective: property.objective, ownerName: property.owners ? `${property.owners.first_name} ${property.owners.last_name}` : '—', selectedComposition: selectedComposition ? { label: selectedComposition.composition, quantity: contract.composition_quantity, available: selectedComposition.available_quantity } : null } : null };
-	});
+  try {
+    const tenants = await prisma.tenants.findMany({
+      include: {
+        users: {
+          select: {
+            first_name: true,
+            last_name: true,
+            email: true
+          }
+        },
+        contracts: {
+          include: {
+            properties: {
+              include: {
+                owners: {
+                  select: {
+                    first_name: true,
+                    last_name: true
+                  }
+                },
+                property_units: true
+              }
+            }
+          }
+        }
+      },
+      orderBy: { created_at: 'desc' }
+    });
+
+    return tenants.map((tenant) => ({
+      ...tenant,
+      fullName: `${tenant.first_name} ${tenant.last_name}`,
+      currentProperty: tenant.contracts?.[0]?.properties || null,
+      propertyOwner: tenant.contracts?.[0]?.properties?.owners || null,
+      propertyUnits: tenant.contracts?.[0]?.properties?.property_units || []
+    }));
+  } catch (error) {
+    console.error("❌ [listTenants] ERREUR:", error);
+    throw error;
+  }
 }
 
-export function createTenant(payload) {
-	const [firstName, ...lastNames] = String(payload.fullName || '').trim().split(/\s+/);
-	return database.tenants.create({ data: { first_name: firstName, last_name: lastNames.join(' ') || firstName, phone: payload.phone, email: payload.email } });
+export async function getTenantById(id) {
+  try {
+    const tenant = await prisma.tenants.findUnique({
+      where: { id },
+      include: {
+        users: {
+          select: {
+            first_name: true,
+            last_name: true,
+            email: true
+          }
+        },
+        contracts: {
+          include: {
+            properties: {
+              include: {
+                owners: {
+                  select: {
+                    first_name: true,
+                    last_name: true,
+                    phone: true,
+                    email: true
+                  }
+                },
+                property_units: true
+              }
+            },
+            payments: {
+              orderBy: { payment_date: 'desc' }
+            }
+          }
+        },
+        payments: {
+          orderBy: { payment_date: 'desc' },
+          take: 10
+        },
+        reminders: {
+          orderBy: { sent_at: 'desc' },
+          take: 5
+        }
+      }
+    });
+
+    if (!tenant) {
+      throw new Error('Locataire non trouvé');
+    }
+
+    return {
+      ...tenant,
+      fullName: `${tenant.first_name} ${tenant.last_name}`
+    };
+  } catch (error) {
+    console.error("❌ [getTenantById] ERREUR:", error);
+    throw error;
+  }
+}
+
+export async function createTenant(payload) {
+  try {
+    const tenant = await prisma.tenants.create({
+      data: {
+        first_name: uppercaseName(payload.firstName || payload.first_name),
+        last_name: uppercaseName(payload.lastName || payload.last_name),
+        phone: payload.phone,
+        email: payload.email,
+        id_card_number: payload.documentNumber || payload.id_card_number,
+        id_card_photo_url: payload.photoUrl || payload.id_card_photo_url,
+        guarantor_name: payload.guarantorName || payload.guarantor_name,
+        guarantor_phone: payload.guarantorPhone || payload.guarantor_phone,
+        current_property_id: payload.currentPropertyId || payload.current_property_id,
+        notes: payload.notes,
+        created_by: payload.createdBy || payload.created_by || null
+      }
+    });
+
+    console.log("✅ [createTenant] Locataire créé:", tenant.first_name, tenant.last_name);
+    return tenant;
+  } catch (error) {
+    console.error("❌ [createTenant] ERREUR:", error);
+    throw error;
+  }
+}
+
+export async function updateTenant(id, payload) {
+  try {
+    const tenant = await prisma.tenants.update({
+      where: { id },
+      data: {
+        first_name: uppercaseName(payload.firstName || payload.first_name),
+        last_name: uppercaseName(payload.lastName || payload.last_name),
+        phone: payload.phone,
+        email: payload.email,
+        id_card_number: payload.documentNumber || payload.id_card_number,
+        id_card_photo_url: payload.photoUrl || payload.id_card_photo_url,
+        guarantor_name: payload.guarantorName || payload.guarantor_name,
+        guarantor_phone: payload.guarantorPhone || payload.guarantor_phone,
+        current_property_id: payload.currentPropertyId || payload.current_property_id,
+        notes: payload.notes,
+        updated_at: new Date()
+      }
+    });
+
+    console.log("✅ [updateTenant] Locataire mis à jour:", tenant.first_name, tenant.last_name);
+    return tenant;
+  } catch (error) {
+    console.error("❌ [updateTenant] ERREUR:", error);
+    throw error;
+  }
+}
+
+export async function deleteTenant(id) {
+  try {
+    const tenant = await prisma.tenants.delete({
+      where: { id }
+    });
+    console.log("✅ [deleteTenant] Locataire supprimé:", tenant.first_name, tenant.last_name);
+    return { success: true, message: 'Locataire supprimé avec succès' };
+  } catch (error) {
+    console.error("❌ [deleteTenant] ERREUR:", error);
+    throw error;
+  }
+}
+
+export async function getTenantStats() {
+  try {
+    const [total, active, withContracts] = await Promise.all([
+      prisma.tenants.count(),
+      prisma.tenants.count({
+        where: {
+          contracts: {
+            some: {
+              status: { in: ['active', 'signed'] }
+            }
+          }
+        }
+      }),
+      prisma.tenants.count({
+        where: {
+          contracts: {
+            some: {}
+          }
+        }
+      })
+    ]);
+
+    return {
+      total,
+      active,
+      withContracts
+    };
+  } catch (error) {
+    console.error("❌ [getTenantStats] ERREUR:", error);
+    throw error;
+  }
 }

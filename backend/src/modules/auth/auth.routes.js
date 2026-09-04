@@ -12,3 +12,8 @@ router.get('/me', requireAuth, getMe);
 router.post('/me/avatar', requireAuth, avatarUpload.single('avatar'), updateMyAvatar);
 router.patch('/me/password', requireAuth, updateMyPassword);
 export default router;
+
+
+
+
+

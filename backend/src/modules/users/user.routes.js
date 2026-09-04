@@ -9,3 +9,8 @@ router.post('/', avatarUpload.single('avatar'), postUser);
 router.patch('/:id/password', patchUserPassword);
 router.delete('/:id', requireRole('administrateur', 'directeur', 'direction'), removeUser);
 export default router;
+
+
+
+
+

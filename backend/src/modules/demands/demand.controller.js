@@ -26,6 +26,13 @@ export async function patchDemandStatus(req, res, next) {
     const result = z.object({ status: z.enum(['traite', 'non_traite', 'annulee']) }).safeParse(req.body);
     if (!result.success) return res.status(400).json({ success: false, error: 'Statut de demande invalide' });
     const { database } = await import('../../config/database.js');
-    return successResponse(res, await database.demands.update({ where: { id: req.params.id }, data: { status: result.data.status } }));
+    return successResponse(res, await prisma.demands.update({ where: { id: req.params.id }, data: { status: result.data.status } }));
   } catch (error) { next(error); }
 }
+
+
+
+
+
+
+

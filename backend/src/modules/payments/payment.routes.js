@@ -1,7 +1,22 @@
 import { Router } from 'express';
-import { getPayments, postPayment } from './payment.controller.js';
-import { requireRole } from '../../middlewares/auth.js';
+import { 
+  getPayments,
+  createManualPayment,
+  createRentPayment,
+  createOwnerReversal,
+  createVisitPayment,
+  getPaymentStats
+} from './payment.controller.js';
+import { requireAuth, requireRole } from '../../middlewares/auth.js';  // ✅ utiliser requireAuth au lieu de protect
+
 const router = Router();
-router.get('/', getPayments);
-router.post('/', requireRole('DIRECTION', 'COMPTABLE'), postPayment);
+
+// Routes de paiement
+router.get('/', requireAuth, requireRole('direction', 'comptable'), getPayments);
+router.get('/stats', requireAuth, requireRole('direction', 'comptable'), getPaymentStats);
+router.post('/manual', requireAuth, requireRole('direction', 'comptable'), createManualPayment);
+router.post('/rent', requireAuth, requireRole('direction', 'comptable'), createRentPayment);
+router.post('/owner-reversal', requireAuth, requireRole('direction', 'comptable'), createOwnerReversal);
+router.post('/visit', requireAuth, requireRole('direction', 'comptable', 'agent'), createVisitPayment);
+
 export default router;

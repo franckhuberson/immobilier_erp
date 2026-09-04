@@ -5,3 +5,8 @@ const router = Router();
 router.get('/', getNotifications);
 router.post('/email', requireRole('DIRECTION', 'COMPTABLE', 'GESTIONNAIRE'), postEmail);
 export default router;
+
+
+
+
+

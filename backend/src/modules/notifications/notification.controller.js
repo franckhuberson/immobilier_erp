@@ -14,3 +14,8 @@ export async function postEmail(req, res, next) {
 		return successResponse(res, await sendEmail({ to, subject, text, html }), 201);
 	} catch (error) { next(error); }
 }
+
+
+
+
+

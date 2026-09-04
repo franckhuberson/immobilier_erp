@@ -1,5 +1,5 @@
 import { signToken } from '../../utils/jwt.js';
-import { database } from '../../config/database.js';
+import prisma from '../../config/database.js';  // ← Changement ici
 import { comparePassword, hashPassword } from '../../utils/bcrypt.js';
 
 export function createSession(user) {
@@ -10,7 +10,7 @@ export function createSession(user) {
 }
 
 export async function getCurrentUser(id) {
-  const user = await database.users.findUnique({ where: { id }, select: { id: true, email: true, first_name: true, last_name: true, phone: true, role: true, avatar_url: true, is_active: true } });
+  const user = await prisma.users.findUnique({ where: { id }, select: { id: true, email: true, first_name: true, last_name: true, phone: true, role: true, avatar_url: true, is_active: true } });
   if (!user || user.is_active === false) {
     const error = new Error('Utilisateur introuvable ou desactive');
     error.statusCode = 401;
@@ -20,7 +20,7 @@ export async function getCurrentUser(id) {
 }
 
 export async function authenticate(email, password) {
-  const user = await database.users.findUnique({ where: { email } });
+  const user = await prisma.users.findUnique({ where: { email } });
   if (!user || user.is_active === false || !(await comparePassword(password, user.password_hash))) {
     const error = new Error('Email ou mot de passe incorrect');
     error.statusCode = 401;
@@ -30,11 +30,14 @@ export async function authenticate(email, password) {
 }
 
 export async function changeCurrentUserPassword(id, currentPassword, newPassword) {
-  const user = await database.users.findUnique({ where: { id }, select: { password_hash: true, is_active: true } });
+  const user = await prisma.users.findUnique({ where: { id }, select: { password_hash: true, is_active: true } });
   if (!user || user.is_active === false || !(await comparePassword(currentPassword, user.password_hash))) {
     const error = new Error('Le mot de passe actuel est incorrect');
     error.statusCode = 400;
     throw error;
   }
-  await database.users.update({ where: { id }, data: { password_hash: await hashPassword(newPassword) } });
+  await prisma.users.update({ where: { id }, data: { password_hash: await hashPassword(newPassword) } });
 }
+
+
+

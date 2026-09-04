@@ -1,1 +1,3 @@
-export default function Clients() { return null; }
+import ClientDetailPage from './ClientDetailPage.jsx';
+
+export default ClientDetailPage;

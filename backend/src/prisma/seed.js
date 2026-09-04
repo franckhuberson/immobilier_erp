@@ -1,9 +1,9 @@
-import { database } from '../config/database.js';
+import prisma from '../config/database.js';
 import { hashPassword } from '../utils/bcrypt.js';
 
 const email = process.env.ADMIN_EMAIL || 'admin@immobilier.local';
 
-await database.users.upsert({
+await prisma.users.upsert({
   where: { email },
   update: {},
   create: {
@@ -16,4 +16,9 @@ await database.users.upsert({
 });
 
 console.log(`Utilisateur de demonstration disponible: ${email}`);
-await database.$disconnect();
+await prisma.$disconnect();
+
+
+
+
+

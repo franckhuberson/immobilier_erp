@@ -4,3 +4,8 @@ import { getAccountingSummary, listAccountingEntries } from './accounting.servic
 export async function getAccounting(_req, res, next) {
 	try { return successResponse(res, { summary: await getAccountingSummary(), entries: await listAccountingEntries() }); } catch (error) { next(error); }
 }
+
+
+
+
+

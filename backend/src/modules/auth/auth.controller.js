@@ -31,3 +31,8 @@ export async function updateMyPassword(req, res, next) {
     return successResponse(res, { message: 'Mot de passe modifié' });
   } catch (error) { next(error); }
 }
+
+
+
+
+

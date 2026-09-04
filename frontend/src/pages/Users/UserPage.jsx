@@ -13,7 +13,7 @@ export default function UserPage({ session, onResult }) {
   const [loading, setLoading] = useState(true); const [saving, setSaving] = useState(false); const [resetSaving, setResetSaving] = useState(false);
   const canDelete = ['administrateur', 'directeur', 'direction'].includes(String(session?.role).toLowerCase());
 
-  async function load() { setLoading(true); try { const response = await api.get('/users'); setUsers(response.data.data); } catch (error) { onResult(error.response?.data?.error || 'Utilisateurs indisponibles'); } finally { setLoading(false); } }
+  async function load() { setLoading(true); try { const response = await api.get('/users'); setUsers(response.data); } catch (error) { onResult(error.response?.data?.error || 'Utilisateurs indisponibles'); } finally { setLoading(false); } }
   useEffect(() => { load(); }, []);
   function updateForm(event) { setForm({ ...form, [event.target.name]: event.target.value }); }
   async function submit(event) { event.preventDefault(); setSaving(true); try { await api.post('/users', form); setForm(initialForm); setOpen(false); onResult('Utilisateur ajouté avec le mot de passe par défaut « password »', 'success'); load(); } catch (error) { onResult(error.response?.data?.error || 'Création impossible'); } finally { setSaving(false); } }
@@ -34,3 +34,4 @@ export default function UserPage({ session, onResult }) {
     <div className="table-panel">{loading ? <Loading /> : users.length ? <DataTable columns={columns} rows={users.map((user) => ({ ...user, fullName: `${user.first_name} ${user.last_name}` }))} renderCell={(key, user) => key === 'role' ? formatValue(user.role) : key === 'is_active' ? (user.is_active === false ? 'Inactif' : 'Actif') : key === 'actions' ? <div className="section-actions"><button className="secondary" onClick={() => openReset(user)}>Réinitialiser</button>{canDelete && <button className="danger" disabled={user.id === session?.id} title={user.id === session?.id ? 'Vous ne pouvez pas supprimer votre propre compte' : undefined} onClick={() => removeUser(user)}>Supprimer</button>}</div> : undefined} /> : <Empty text="Aucun utilisateur enregistré." />}</div>
   </section>;
 }
+

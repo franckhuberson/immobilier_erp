@@ -1,3 +1,13 @@
 import { PrismaClient } from '@prisma/client';
 
-export const database = new PrismaClient();
+const prisma = new PrismaClient();
+
+// Export nommé pour les fichiers qui utilisent { database }
+export const database = prisma;
+
+// Export default pour les fichiers qui utilisent import prisma
+export default prisma;
+
+
+
+

@@ -1,27 +1,161 @@
-import { successResponse } from '../../utils/response.js';
-import { createManualPayment, listPayments } from './payment.service.js';
-import { z } from 'zod';
+import { successResponse, errorResponse } from '../../utils/response.js';
+import paymentService from './payment.service.js';
 
-const paymentSchema = z.object({
-	amount: z.coerce.number().positive().finite(),
-	method: z.enum(['CASH', 'BANK_TRANSFER', 'CHECK', 'MOBILE_MONEY', 'especes', 'virement', 'cheque', 'mobile_money']),
-	kind: z.string().max(50).optional(),
-	paymentDate: z.coerce.date().optional(),
-	reference: z.string().max(100).optional(),
-	contractId: z.string().uuid().optional(),
-	tenantId: z.string().uuid().optional(),
-	propertyId: z.string().uuid().optional(),
-	ownerId: z.string().uuid().optional()
-});
-
-export async function getPayments(_req, res, next) {
-	try { return successResponse(res, await listPayments()); } catch (error) { next(error); }
+// ✅ Récupérer tous les paiements
+export async function getPayments(req, res, next) {
+  try {
+    const payments = await paymentService.listPayments();
+    return successResponse(res, payments);
+  } catch (error) {
+    console.error('❌ getPayments:', error);
+    return errorResponse(res, error.message, 500);
+  }
 }
 
-export async function postPayment(req, res, next) {
-	try {
-		const result = paymentSchema.safeParse(req.body);
-		if (!result.success) return res.status(400).json({ success: false, error: 'Donnees de paiement invalides', details: result.error.flatten().fieldErrors });
-		return successResponse(res, await createManualPayment({ ...result.data, recordedBy: req.user.userId }), 201);
-	} catch (error) { next(error); }
+// ✅ Créer un paiement manuel
+export async function createManualPayment(req, res, next) {
+  try {
+    const payload = req.body;
+    
+    console.log('🔍 Body complet pour manual:', JSON.stringify(payload, null, 2));
+    
+    const normalizedPayload = {
+      contractId: payload.contractId || payload.contract_id || null,
+      tenantId: payload.tenantId || payload.tenant_id || null,
+      clientId: payload.clientId || payload.client_id || null,  // ✅ AJOUTÉ
+      propertyId: payload.propertyId || payload.property_id || null,
+      ownerId: payload.ownerId || payload.owner_id || null,
+      amount: payload.amount,
+      paymentDate: payload.paymentDate || payload.payment_date || new Date(),
+      method: payload.method || payload.payment_method || 'especes',
+      kind: payload.kind || payload.payment_type || payload.paymentType || 'loyer',
+      reference: payload.reference || null,
+      notes: payload.notes || null,
+      recordedBy: req.user?.id || null
+    };
+    
+    console.log('✅ Payload normalisé pour manual:', JSON.stringify(normalizedPayload, null, 2));
+    
+    const payment = await paymentService.createManualPayment(normalizedPayload);
+    return successResponse(res, payment, 201);
+  } catch (error) {
+    console.error('❌ createManualPayment:', error.message);
+    return errorResponse(res, error.message, 400);
+  }
+}
+
+// ✅ Paiement de loyer
+export async function createRentPayment(req, res, next) {
+  try {
+    const body = req.body;
+    
+    console.log('🔍 Body reçu pour rent:', JSON.stringify(body));
+    
+    const tenantId = body.tenantId || body.tenant_id;
+    
+    if (!tenantId) {
+      return errorResponse(res, 'tenantId est obligatoire', 400);
+    }
+    
+    const normalizedPayload = {
+      tenantId: String(tenantId),
+      contractId: body.contractId || body.contract_id || null,  // ✅ AJOUTÉ
+      propertyId: body.propertyId || body.property_id || null,
+      propertyUnitId: body.propertyUnitId || body.property_unit_id || null,
+      amount: body.amount,
+      month: Number(body.month || new Date().getMonth() + 1),
+      year: Number(body.year || new Date().getFullYear()),
+      paymentDate: body.paymentDate || body.payment_date || new Date(),
+      paymentMethod: body.paymentMethod || body.payment_method || 'mobile_money',
+      notes: body.notes || null,
+      recordedBy: req.user?.id || null
+    };
+    
+    console.log('✅ Payload normalisé pour rent:', JSON.stringify(normalizedPayload));
+    
+    const result = await paymentService.createRentPayment(normalizedPayload);
+    return successResponse(res, result, 201);
+  } catch (error) {
+    console.error('❌ createRentPayment:', error.message);
+    return errorResponse(res, error.message, 400);
+  }
+}
+
+// ✅ Reversement au propriétaire
+export async function createOwnerReversal(req, res, next) {
+  try {
+    const body = req.body;
+    
+    console.log('🔍 Body reçu pour owner-reversal:', JSON.stringify(body));
+    
+    const ownerId = body.ownerId || body.owner_id;
+    
+    if (!ownerId) {
+      return errorResponse(res, 'ownerId est obligatoire', 400);
+    }
+    
+    const normalizedPayload = {
+      ownerId: String(ownerId),
+      contractId: body.contractId || body.contract_id || null,  // ✅ AJOUTÉ
+      propertyId: body.propertyId || body.property_id || null,
+      amount: body.amount,
+      month: Number(body.month || new Date().getMonth() + 1),
+      year: Number(body.year || new Date().getFullYear()),
+      paymentDate: body.paymentDate || body.payment_date || new Date(),
+      notes: body.notes || null,
+      recordedBy: req.user?.id || null
+    };
+    
+    console.log('✅ Payload normalisé pour owner-reversal:', JSON.stringify(normalizedPayload));
+    
+    const result = await paymentService.createOwnerReversal(normalizedPayload);
+    return successResponse(res, result, 201);
+  } catch (error) {
+    console.error('❌ createOwnerReversal:', error.message);
+    return errorResponse(res, error.message, 400);
+  }
+}
+
+// ✅ Paiement de visite
+export async function createVisitPayment(req, res, next) {
+  try {
+    const body = req.body;
+    
+    console.log('🔍 Body reçu pour visit:', JSON.stringify(body));
+    
+    const clientId = body.clientId || body.client_id;
+    
+    if (!clientId) {
+      return errorResponse(res, 'clientId est obligatoire', 400);
+    }
+    
+    const normalizedPayload = {
+      clientId: String(clientId),
+      propertyId: body.propertyId || body.property_id || null,
+      amount: body.amount,
+      paymentDate: body.paymentDate || body.payment_date || new Date(),
+      paymentMethod: body.paymentMethod || body.payment_method || 'especes',
+      notes: body.notes || null,
+      recordedBy: req.user?.id || null
+    };
+    
+    console.log('✅ Payload normalisé pour visit:', JSON.stringify(normalizedPayload));
+    
+    const result = await paymentService.createVisitPayment(normalizedPayload);
+    return successResponse(res, result, 201);
+  } catch (error) {
+    console.error('❌ createVisitPayment:', error.message);
+    return errorResponse(res, error.message, 400);
+  }
+}
+
+// ✅ Statistiques
+export async function getPaymentStats(req, res, next) {
+  try {
+    const stats = await paymentService.getPaymentStats();
+    return successResponse(res, stats);
+  } catch (error) {
+    console.error('❌ getPaymentStats:', error);
+    return errorResponse(res, error.message, 500);
+  }
 }
