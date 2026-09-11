@@ -8,6 +8,7 @@ import {
   getTenantStats as getTenantStatsService
 } from './tenant.service.js';
 import { z } from 'zod';
+import prisma from '../../config/database.js';
 
 const tenantSchema = z.object({
   firstName: z.string().min(1),
@@ -32,8 +33,6 @@ export async function getTenants(_req, res, next) {
 export async function getTenantById(req, res, next) {
   try {
     const { id } = req.params;
-    console.log("🔍 [getTenantById] ID reçu:", id);
-    
     const tenant = await getTenantByIdService(id);
     return successResponse(res, tenant);
   } catch (error) {
@@ -87,6 +86,96 @@ export async function putTenant(req, res, next) {
   } catch (error) {
     console.error("❌ [putTenant] ERREUR:", error);
     return errorResponse(res, error.message || 'Erreur lors de la mise à jour', 400);
+  }
+}
+
+// ✅ Mettre à jour le statut d'un locataire (libération du logement)
+export async function patchTenantState(req, res, next) {
+  try {
+    const { id } = req.params;
+    const { status } = req.body;
+    
+    console.log('🔄 [patchTenantState] Locataire:', id, '→', status);
+    
+    // Valider le statut
+    const validStatuses = ['active', 'inactif', 'signed', 'expired', 'terminated', 'prospect'];
+    if (!validStatuses.includes(status)) {
+      return errorResponse(res, 'Statut invalide', 400);
+    }
+    
+    // Vérifier que le locataire existe avec ses contrats
+    const existingTenant = await prisma.tenants.findUnique({
+      where: { id },
+      include: { 
+        contracts: {
+          where: { status: { in: ['active', 'signed', 'draft'] } }
+        }
+      }
+    });
+    
+    if (!existingTenant) {
+      return errorResponse(res, 'Locataire non trouvé', 404);
+    }
+    
+    if (status === 'inactif') {
+      const propertyId = existingTenant.current_property_id;
+      const activeContractsCount = existingTenant.contracts?.length || 0;
+      
+      // ✅ 1. Mettre à jour le locataire
+      const tenant = await prisma.tenants.update({
+        where: { id },
+        data: { 
+          status,
+          current_property_id: null
+        }
+      });
+      
+      // ✅ 2. Résilier les contrats actifs du locataire
+      if (activeContractsCount > 0) {
+        await prisma.contracts.updateMany({
+          where: {
+            tenant_id: id,
+            status: { in: ['active', 'signed', 'draft'] }
+          },
+          data: { 
+            status: 'terminated',
+            end_date: new Date(),
+            updated_at: new Date()
+          }
+        });
+        console.log(`✅ [patchTenantState] ${activeContractsCount} contrat(s) résilié(s)`);
+      }
+      
+      // ✅ 3. Rendre le bien disponible
+      if (propertyId) {
+        await prisma.properties.update({
+          where: { id: propertyId },
+          data: { 
+            status: 'disponible',
+            objective: 'loue'
+          }
+        });
+        console.log('✅ [patchTenantState] Bien rendu disponible:', propertyId);
+      }
+      
+      return successResponse(res, { 
+        tenant, 
+        terminatedContracts: activeContractsCount,
+        propertyReleased: !!propertyId
+      });
+    }
+    
+    // Sinon, juste mettre à jour le statut
+    const tenant = await prisma.tenants.update({
+      where: { id },
+      data: { status }
+    });
+    
+    console.log('✅ [patchTenantState] Statut mis à jour');
+    return successResponse(res, tenant);
+  } catch (error) {
+    console.error('❌ [patchTenantState] Erreur:', error);
+    next(error);
   }
 }
 

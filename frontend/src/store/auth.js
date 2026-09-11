@@ -144,7 +144,7 @@ export const authStore = {
       localStorage.removeItem(TOKEN_KEY);
       localStorage.removeItem(USER_KEY);
       localStorage.removeItem(SESSION_KEY);
-      console.log('🗑️ [authStore] Session nettoyée');
+      console.log('[authStore] Session nettoyée');
       return true;
     } catch (error) {
       console.error('❌ [authStore] Erreur nettoyage:', error);
@@ -157,7 +157,7 @@ export const authStore = {
     try {
       localStorage.removeItem(TOKEN_KEY);
       localStorage.removeItem(SESSION_KEY);
-      console.log('🗑️ [authStore] Token supprimé');
+      console.log('[authStore] Token supprimé');
       return true;
     } catch (error) {
       console.error('❌ [authStore] Erreur suppression token:', error);

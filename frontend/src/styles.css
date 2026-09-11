@@ -72,3 +72,110 @@ h3 { font-size: 16px; }
 @media (max-width: 720px) { .app-shell { display: block; }.sidebar { padding: 16px; }.workspace-label { margin-top: 24px; }.nav { display: flex; overflow-x: auto; padding-bottom: 5px; }.nav button { flex: 0 0 auto; }.sidebar-footer { display: none; }.main { padding: 22px 16px; }.topbar { align-items: flex-start; }.topbar h1 { font-size: 23px; }.user-chip span:not(.avatar) { display: none; }.section-head { align-items: flex-start; flex-direction: column; }.form-grid, .payment-form, .contract-form { grid-template-columns: 1fr; }.payment-form .primary { grid-column: auto; }.login-shell { grid-template-columns: 1fr; }.login-intro { min-height: 360px; padding: 28px 24px; }.intro-copy h1 { font-size: 35px; }.intro-foot { display: none; }.login-panel { min-height: 55vh; }.metric-grid { gap: 9px; }.metric-card { padding: 14px; }.metric-card strong { font-size: 21px; }.settings-intro, .settings-security, .settings-actions { align-items: flex-start; flex-direction: column; }.settings-profile-card { align-items: flex-start; flex-wrap: wrap; }.settings-profile-card dl { border-left: 0; border-top: 1px solid #eeeae4; margin: 0; max-width: none; padding: 15px 0 0; width: 100%; }.settings-selects { grid-template-columns: 1fr; }.settings-actions p { margin: 0; }.settings-actions .primary { width: 100%; }.password-change-form { grid-template-columns: 1fr; }.password-change-form .secondary { grid-column: auto; width: 100%; }.settings-password .settings-section-head { flex-direction: column; }.contract-metrics, .contract-fields, .finance-metrics, .finance-fields { grid-template-columns: 1fr; }.contract-form-heading, .finance-form-head { flex-direction: column; gap: 7px; }.contract-create-actions, .finance-actions { flex-direction: column-reverse; }.contract-create-actions button, .finance-actions button { width: 100%; } }
 
 .label-text b { color: #c95743; font-size: 13px; margin-left: 4px; }
+
+.public-signing-page { min-height: 100vh; display: grid; place-items: center; padding: 24px; background: #f5f3ef; }
+.public-signing-card { width: min(100%, 680px); background: #fff; border: 1px solid #e5e1db; border-radius: 8px; padding: 28px; box-shadow: 0 16px 40px rgba(23, 59, 86, .08); }
+.public-signing-card h1 { margin: 0 0 8px; }
+.public-signing-label { display: block; margin: 24px 0 8px; color: #59666b; font-size: 11px; font-weight: 700; text-transform: uppercase; }
+.public-signing-pad { display: block; width: 100%; height: 220px; touch-action: none; border: 1px dashed #9aabb1; border-radius: 6px; background: #fff; cursor: crosshair; }
+.public-signing-actions { display: flex; justify-content: space-between; gap: 12px; margin-top: 18px; }
+.public-signing-message { margin-top: 18px; }
+.success { color: #28714e; }
+@media (max-width: 560px) { .public-signing-page { padding: 12px; }.public-signing-card { padding: 18px; }.public-signing-actions { align-items: stretch; flex-direction: column; }.public-signing-actions button { width: 100%; } }
+
+/* Shared responsive layout overrides */
+:root {
+	--page-background: #f5f3ef;
+	--surface: #ffffff;
+	--surface-soft: #fbfaf8;
+	--line: #e5e1db;
+	--line-strong: #d9d5ce;
+	--ink: #17212b;
+	--muted-ink: #78838a;
+	--accent: #e27459;
+	--accent-dark: #c95f46;
+	--radius: 7px;
+	--field-height: 42px;
+}
+
+body { background: var(--page-background); color: var(--ink); overflow-x: hidden; }
+button, input, select, textarea { min-height: var(--field-height); }
+input[type='checkbox'], input[type='radio'],
+.quantity-stepper button, .btn-remove-month, .btn-add-month, .modal-close { min-height: 0; }
+textarea { resize: vertical; }
+button { white-space: normal; }
+.main { width: 100%; max-width: 1680px; margin: 0 auto; }
+.section-head, .hero-row, .settings-intro { min-width: 0; }
+.section-head > *, .hero-row > *, .settings-intro > * { min-width: 0; }
+.section-actions { max-width: 100%; }
+.section-actions > input, .section-actions > select { min-width: 0; }
+.form-panel, .property-form, .contract-create-form, .finance-form { width: 100%; }
+.form-grid, .contract-fields, .finance-fields { min-width: 0; }
+.form-grid > *, .contract-fields > *, .finance-fields > * { min-width: 0; }
+.form-panel input, .form-panel select, .form-panel textarea,
+.property-form input, .property-form select, .property-form textarea,
+.contract-fields input, .contract-fields select, .contract-fields textarea,
+.finance-fields input, .finance-fields select, .finance-fields textarea,
+.inline-fields input, .inline-fields select, .inline-fields textarea,
+.quick-select-bar input, .quick-select-bar select,
+.contact-mode-selector input, .contact-mode-selector select { width: 100%; max-width: 100%; }
+.inline-fields > *, .quick-select-bar > * { min-width: 0; }
+.contract-document { max-width: 100%; overflow-x: hidden; }
+.table-panel, .table-scroll, .contract-list-panel, .finance-table-panel { max-width: 100%; }
+.table-scroll { -webkit-overflow-scrolling: touch; }
+.table-scroll table { margin: 0; }
+.modal-overlay { padding: 18px; }
+.modal-content { max-height: calc(100vh - 36px); overflow-y: auto; }
+.detail-header, .owner-header-info, .tenant-header-info { min-width: 0; }
+.owner-info, .tenant-info { min-width: 0; overflow-wrap: anywhere; }
+
+@media (max-width: 1100px) {
+	.app-shell { grid-template-columns: 220px minmax(0, 1fr); }
+	.main { padding-inline: clamp(18px, 3vw, 36px); }
+	.property-form .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	.password-change-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	.password-change-form .secondary { grid-column: 1 / -1; }
+}
+
+@media (max-width: 760px) {
+	.app-shell { display: block; }
+	.sidebar { padding: 14px 16px 10px; }
+	.brand-lockup strong { font-size: 17px; }
+	.workspace-label { margin: 18px 0 8px; }
+	.nav { gap: 6px; margin: 0 -4px; overflow-x: auto; scrollbar-width: thin; }
+	.nav button { border-radius: 5px; padding: 10px 12px; }
+	.sidebar-footer { display: none; }
+	.main { padding: 18px 14px 30px; }
+	.topbar { align-items: flex-start; gap: 12px; margin-bottom: 24px; padding-bottom: 16px; }
+	.topbar h1 { font-size: 22px; }
+	.user-chip { flex: 0 0 auto; }
+	.section-head, .hero-row, .settings-intro { align-items: stretch; flex-direction: column; gap: 14px; }
+	.section-actions { align-items: stretch; display: grid; grid-template-columns: 1fr; width: 100%; }
+	.section-actions > * { width: 100%; }
+	.metric-grid, .contract-metrics, .finance-metrics, .settings-selects { grid-template-columns: 1fr 1fr; }
+	.form-grid, .property-form .form-grid, .contract-fields, .finance-fields,
+	.payment-form, .contract-form, .password-change-form { grid-template-columns: 1fr; }
+	.payment-form .primary, .password-change-form .secondary { grid-column: auto; }
+	.form-actions, .contract-create-actions, .finance-actions, .settings-actions { align-items: stretch; flex-direction: column; }
+	.form-actions > *, .contract-create-actions > *, .finance-actions > *, .settings-actions > * { width: 100%; }
+	.settings-profile-card { align-items: flex-start; flex-wrap: wrap; }
+	.settings-profile-card dl { border-left: 0; border-top: 1px solid var(--line); margin: 0; max-width: none; padding: 15px 0 0; width: 100%; }
+	.contract-document { padding: 16px; }
+	.quick-select-bar, .inline-fields, .composition-details { align-items: stretch; flex-direction: column; }
+	.quick-select-bar label, .inline-fields > *, .composition-details > * { width: 100%; }
+	.inline-fields [style] { margin-left: 0 !important; }
+	.detail-header, .owner-header-info, .tenant-header-info { align-items: flex-start; flex-direction: column; }
+	.properties-grid, .contracts-grid, .documents-grid { grid-template-columns: 1fr !important; }
+}
+
+@media (max-width: 480px) {
+	.main { padding-inline: 10px; }
+	.topbar { margin-bottom: 18px; }
+	.topbar h1 { font-size: 20px; }
+	.metric-grid, .contract-metrics, .finance-metrics, .settings-selects { grid-template-columns: 1fr; }
+	.panel, .table-panel, .form-panel, .contract-create-form, .finance-form { padding: 14px; }
+	.contract-list-head, .finance-table-head { align-items: flex-start; flex-direction: column; gap: 4px; padding: 14px; }
+	th, td { padding: 10px 8px; }
+	.login-intro { min-height: 310px; padding: 24px 18px; }
+	.login-panel { padding: 22px 16px; }
+}

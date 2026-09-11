@@ -2,28 +2,30 @@ import prisma from '../../config/database.js';
 import crypto from 'node:crypto';
 import { uppercaseName } from '../../utils/text.js';
 
+// ✅ Labels des compositions
+const compositionLabels = {
+  studio: 'Studio',
+  une_chambre_salon: '1 chambre-salon',
+  deux_chambres_salon: '2 chambres-salon',
+  trois_chambres_salon: '3 chambres-salon',
+  quatre_chambres_salon: '4 chambres-salon',
+  villa: 'Villa',
+  terrain_nu: 'Terrain nu',
+  maison_entiere: 'Maison entière',
+  magasin: 'Magasin',
+  bureau: 'Bureau'
+};
+
 export async function listProperties() {
   try {
     const properties = await prisma.properties.findMany({
       include: {
         users: { select: { first_name: true, last_name: true, email: true } },
         owners: { select: { first_name: true, last_name: true, phone: true } },
-        // ✅ CORRECTION : utiliser "property_units" au lieu de "compositions"
         property_units: true
       },
       orderBy: { created_at: 'desc' }
     });
-
-    const compositionLabels = {
-      studio: 'Studio',
-      une_chambre_salon: '1 chambre-salon',
-      deux_chambres_salon: '2 chambres-salon',
-      trois_chambres_salon: '3 chambres-salon',
-      quatre_chambres_salon: '4 chambres-salon',
-      villa: 'Villa',
-      terrain_nu: 'Terrain nu',
-      maison_entiere: 'Maison entière'
-    };
 
     return properties.map((property) => ({
       ...property,
@@ -72,11 +74,27 @@ export async function createProperty(payload) {
     const reference = await generateReference();
     console.log("🔍 [createProperty] Référence générée:", reference);
 
-    const propertyType = payload.compositions.some((item) => item.type === 'terrain_nu')
-      ? 'terrain'
-      : payload.compositions.some((item) => ['villa', 'maison_entiere'].includes(item.type))
-        ? 'villa'
-        : 'appartement';
+    // ✅ Déterminer le type de bien selon les compositions
+    const compositionTypes = (payload.compositions || []).map((item) => item.type);
+    
+    let propertyType = 'appartement'; // Défaut
+    
+    if (compositionTypes.includes('terrain_nu')) {
+      propertyType = 'terrain';
+    } else if (compositionTypes.includes('villa') || compositionTypes.includes('maison_entiere')) {
+      propertyType = 'villa';
+    } else if (compositionTypes.includes('magasin')) {
+      propertyType = 'magasin';
+    } else if (compositionTypes.includes('bureau')) {
+      propertyType = 'bureau';
+    } else if (compositionTypes.includes('immeuble') || compositionTypes.length > 3) {
+      propertyType = 'immeuble';
+    }
+
+    // ✅ Utiliser le type fourni par le frontend s'il existe
+    if (payload.propertyType) {
+      propertyType = payload.propertyType;
+    }
 
     return prisma.$transaction(async (transaction) => {
       const owner = await transaction.owners.findUnique({
@@ -90,46 +108,70 @@ export async function createProperty(payload) {
         throw error;
       }
 
+      // ✅ Calculer le nombre total d'unités
+      const unitCount = (payload.compositions || []).reduce((total, item) => total + (parseInt(item.quantity) || 1), 0);
+
+      // ✅ Calculer le loyer mensuel total si objectif = loue
+      const totalMonthlyRent = (payload.compositions || []).reduce((total, item) => {
+        return total + (parseFloat(item.unitAmount) || 0) * (parseInt(item.quantity) || 1);
+      }, 0);
+
       const property = await transaction.properties.create({
         data: {
           reference,
-          name: `Bien de ${uppercaseName(owner.first_name)} ${uppercaseName(owner.last_name)}`,
+          name: payload.name || `Bien de ${uppercaseName(owner.first_name)} ${uppercaseName(owner.last_name)}`,
           address: payload.address,
           maps_url: payload.mapsUrl || null,
-          city: payload.city || 'Abidjan',
+          city: payload.city || null,
           property_type: propertyType,
           owner_id: payload.ownerId,
           status: payload.status || 'disponible',
           objective: payload.objective || null,
+          surface: payload.surface ? parseFloat(payload.surface) : null,
+          monthly_rent: payload.objective === 'loue' ? totalMonthlyRent : null,
+          sale_price: payload.objective === 'en_vente' ? payload.salePrice : null,
           ilot: payload.ilot || null,
           lot: payload.lot || null,
-          unit_count: payload.compositions.reduce((total, item) => total + item.quantity, 0),
+          unit_count: unitCount,
           management_status: payload.management || 'full_management',
           photos: payload.photos || [],
+          description: payload.description || null,
           created_by: payload.createdBy || null
         },
         include: {
-          users: { select: { first_name: true, last_name: true, email: true } }
+          users: { select: { first_name: true, last_name: true, email: true } },
+          owners: { select: { first_name: true, last_name: true, phone: true } }
         }
       });
 
       console.log("✅ [createProperty] Bien créé:", property.id);
 
+      // ✅ Créer les unités de composition
       if (payload.compositions && payload.compositions.length > 0) {
         await transaction.property_units.createMany({
           data: payload.compositions.map((item) => ({
             property_id: property.id,
             composition: item.type,
-            quantity: item.quantity,
-            available_quantity: item.quantity,
-            unit_amount: item.unitAmount || 0,
+            quantity: parseInt(item.quantity) || 1,
+            available_quantity: parseInt(item.quantity) || 1,
+            unit_amount: parseFloat(item.unitAmount) || 0,
             unit_number: item.unitNumber || null
           }))
         });
         console.log("✅ [createProperty] Unités créées:", payload.compositions.length);
       }
 
-      return property;
+      // ✅ Retourner le bien avec ses unités
+      const fullProperty = await transaction.properties.findUnique({
+        where: { id: property.id },
+        include: {
+          owners: { select: { first_name: true, last_name: true, phone: true } },
+          property_units: true,
+          users: { select: { first_name: true, last_name: true, email: true } }
+        }
+      });
+
+      return fullProperty;
     });
   } catch (error) {
     console.error("❌ [createProperty] ERREUR:", error);
@@ -163,7 +205,13 @@ export function getPropertyById(id) {
     include: {
       owners: true,
       property_units: true,
-      users: true
+      users: true,
+      contracts: {
+        include: {
+          tenants: true,
+          clients: true
+        }
+      }
     }
   });
 }

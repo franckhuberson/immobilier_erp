@@ -12,6 +12,7 @@ import tenantRoutes from './modules/tenants/tenant.routes.js';
 import clientRoutes from './modules/clients/client.routes.js';
 import propertyRoutes from './modules/properties/property.routes.js';
 import contractRoutes from './modules/contracts/contract.routes.js';
+import signatureRoutes from './modules/contracts/signature.routes.js';
 import appointmentRoutes from './modules/appointments/appointment.routes.js';
 import paymentRoutes from './modules/payments/payment.routes.js';
 import accountingRoutes from './modules/accounting/accounting.routes.js';
@@ -42,9 +43,8 @@ app.use('/api/clients', requireAuth, requireRole('direction', 'gestionnaire', 'a
 app.use('/api/demands', requireAuth, requireRole('direction', 'gestionnaire', 'agent', 'secretaire'), demandRoutes);
 app.use('/api/properties', requireAuth, requireRole('direction', 'gestionnaire', 'agent', 'secretaire'), propertyRoutes);
 
-// ⚠️ TEST UNIQUEMENT - Désactiver l'authentification sur /api/contracts
-// app.use('/api/contracts', requireAuth, requireRole('direction', 'gestionnaire', 'agent', 'comptable'), contractRoutes);
-app.use('/api/contracts', contractRoutes); // ✅ Sans authentification pour les tests
+app.use('/api/contract-signatures', signatureRoutes);
+app.use('/api/contracts', requireAuth, requireRole('direction', 'gestionnaire', 'agent', 'comptable'), contractRoutes);
 
 app.use('/api/appointments', requireAuth, requireRole('direction', 'gestionnaire', 'agent', 'secretaire'), appointmentRoutes);
 app.use('/api/payments', requireAuth, requireRole('direction', 'comptable'), paymentRoutes);

@@ -223,13 +223,13 @@ export default function DashboardPage({ onError }) {
         gap: '12px', 
         marginBottom: '24px' 
       }}>
-        <StatCard icon="" value={data.properties.length} label="Biens totaux" />
-        <StatCard icon="" value={rentedProperties} label="Biens loués" />
-        <StatCard icon="" value={forSaleProperties} label="Biens en vente" />
-        <StatCard icon="" value={data.owners.length} label="Propriétaires" />
-        <StatCard icon="" value={data.tenants.length} label="Locataires" />
-        <StatCard icon="" value={data.clients.length} label="Clients" />
-        <StatCard icon="" value={pendingDemands} label="Demandes en attente" />
+        <StatCard value={data.properties.length} label="Biens totaux" />
+        <StatCard value={rentedProperties} label="Biens loués" />
+        <StatCard value={forSaleProperties} label="Biens en vente" />
+        <StatCard value={data.owners.length} label="Propriétaires" />
+        <StatCard value={data.tenants.length} label="Locataires" />
+        <StatCard value={data.clients.length} label="Clients" />
+        <StatCard value={pendingDemands} label="Demandes en attente" />
       </section>
       
       {/* Graphique simple des paiements */}
@@ -240,7 +240,7 @@ export default function DashboardPage({ onError }) {
         padding: '20px', 
         marginBottom: '24px' 
       }}>
-        <h3 style={{ margin: '0 0 16px 0' }}> Répartition des paiements</h3>
+          <h3 style={{ margin: '0 0 16px 0' }}>Répartition des paiements</h3>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
           {(() => {
             const methods = ['especes', 'mobile_money', 'virement', 'cheque'];
@@ -291,7 +291,7 @@ export default function DashboardPage({ onError }) {
           borderRadius: '8px', 
           padding: '20px' 
         }}>
-          <h3 style={{ margin: '0 0 16px 0' }}> Derniers paiements</h3>
+          <h3 style={{ margin: '0 0 16px 0' }}>Derniers paiements</h3>
           {recentPayments.length > 0 ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               {recentPayments.map(payment => (
@@ -320,7 +320,7 @@ export default function DashboardPage({ onError }) {
           borderRadius: '8px', 
           padding: '20px' 
         }}>
-          <h3 style={{ margin: '0 0 16px 0' }}> Derniers contrats</h3>
+          <h3 style={{ margin: '0 0 16px 0' }}>Derniers contrats</h3>
           {recentContracts.length > 0 ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               {recentContracts.map(contract => (
@@ -401,7 +401,7 @@ function Metric({ label, value, detail, tone }) {
   );
 }
 
-function StatCard({ icon, value, label }) {
+function StatCard({ value, label }) {
   return (
     <div style={{ 
       background: '#fff', 
@@ -412,7 +412,6 @@ function StatCard({ icon, value, label }) {
       alignItems: 'center',
       gap: '12px'
     }}>
-      <span style={{ fontSize: '24px' }}>{icon}</span>
       <div>
         <strong style={{ display: 'block', fontSize: '20px' }}>{value}</strong>
         <small style={{ color: '#78838a', fontSize: '12px' }}>{label}</small>

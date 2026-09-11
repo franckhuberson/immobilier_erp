@@ -22,7 +22,7 @@ export default function UserPage({ session, onResult }) {
   async function removeUser(user) { if (!window.confirm(`Supprimer ${user.first_name} ${user.last_name} ?`)) return; try { await api.delete(`/users/${user.id}`); onResult('Utilisateur supprimé', 'success'); load(); } catch (error) { onResult(error.response?.data?.error || 'Suppression impossible'); } }
   const columns = [['fullName', 'Utilisateur'], ['email', 'Adresse e-mail'], ['phone', 'Téléphone'], ['role', 'Rôle'], ['is_active', 'État'], ['actions', 'Actions']];
   return <section>
-    <div className="section-head"><div><p className="eyebrow">ADMINISTRATION</p><h2>Utilisateurs</h2><p className="muted">Gérez les accès de l’équipe Immobilier ERP.</p></div><button className="primary" onClick={() => setOpen(!open)}>＋ {open ? 'Fermer' : 'Ajouter un utilisateur'}</button></div>
+    <div className="section-head"><div><p className="eyebrow">ADMINISTRATION</p><h2>Utilisateurs</h2><p className="muted">Gérez les accès de l’équipe Immobilier ERP.</p></div><button className="primary" onClick={() => setOpen(!open)}>{open ? 'Fermer' : 'Ajouter un utilisateur'}</button></div>
     {open && <form className="form-panel" onSubmit={submit}><div className="form-grid">
       <label><span className="label-text">Prénom <b>*</b></span><input name="firstName" required value={form.firstName} onChange={updateForm} /></label>
       <label><span className="label-text">Nom <b>*</b></span><input name="lastName" required value={form.lastName} onChange={updateForm} /></label>

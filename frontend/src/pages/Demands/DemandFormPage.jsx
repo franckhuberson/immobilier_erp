@@ -3,7 +3,6 @@ import api from '../../services/api.js';
 import Empty from '../../components/common/Empty.jsx';
 
 const demandTypes = [
-  ['versement_loyer', 'Versement de loyer'], 
   ['location_studio', 'Location d’un studio'], 
   ['location_chambre_salon', 'Location chambre-salon'], 
   ['achat_terrain', 'Achat d’un terrain'], 
@@ -96,15 +95,25 @@ export default function DemandFormPage({ onResult }) {
   async function submit(event) { 
     event.preventDefault(); 
     setSaving(true); 
+    const whatsappWindow = window.open('about:blank', '_blank');
     try { 
-      await api.post('/demands', { 
+      const response = await api.post('/demands', { 
         ...form, 
         amount: form.amount ? Number(form.amount) : undefined 
       }); 
+      const whatsappLink = response.data?.data?.notificationResults?.find((item) => item.channel === 'whatsapp')?.manualLink;
+      if (whatsappLink && whatsappWindow) {
+        whatsappWindow.location.href = whatsappLink;
+      } else if (whatsappLink) {
+        window.location.href = whatsappLink;
+      } else if (whatsappWindow) {
+        whatsappWindow.close();
+      }
       setForm({ clientId: '', demandType: '', description: '', amount: '' }); 
       onResult('Demande enregistrée', 'success'); 
       await load(); 
     } catch (error) { 
+      if (whatsappWindow) whatsappWindow.close();
       console.error('❌ [DemandForm] Erreur soumission:', error);
       onResult(error.response?.data?.error || 'Enregistrement impossible'); 
     } finally { 
@@ -131,7 +140,8 @@ export default function DemandFormPage({ onResult }) {
     
     setLinkSaving(true); 
     try { 
-      await api.post(`/clients/${demand.clients.id}/properties/link`, { 
+      // ✅ CORRECTION : URL sans "/link" à la fin
+      await api.post(`/clients/${demand.clients.id}/properties`, { 
         propertyId, 
         compositionId, 
         quantity, 

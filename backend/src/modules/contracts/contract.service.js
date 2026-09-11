@@ -1,4 +1,5 @@
 import prisma from '../../config/database.js';
+import { createRentSchedule as generateRentSchedule } from '../payments/rentSchedule.service.js';
 
 // ============================================================
 // 1. RÉCUPÉRATION DES DONNÉES D'UN CONTRAT AVEC SES RELATIONS
@@ -676,6 +677,83 @@ Signature : _________________`;
 // 5. MÉTHODES CRUD COMPLÈTES
 // ============================================================
 
+const contractTypes = new Set(['mandat_gestion', 'bail', 'vente', 'construction', 'apport_affaires']);
+const contractStatuses = new Set(['draft', 'active', 'pending_signature', 'signed', 'expired', 'cancelled']);
+const requiredContractFields = {
+  mandat_gestion: ['property_id', 'owner_id', 'start_date'],
+  bail: ['property_id', 'owner_id', 'tenant_id', 'start_date', 'end_date', 'total_amount'],
+  vente: ['property_id', 'owner_id', 'client_id', 'start_date', 'total_amount'],
+  construction: ['property_id', 'client_id', 'start_date', 'total_amount'],
+  apport_affaires: ['client_id', 'start_date', 'total_amount', 'commission_amount']
+};
+
+function normalizeContractData(data) {
+  return {
+    contract_type: data.type || data.contract_type,
+    status: data.status || 'draft',
+    start_date: data.start_date || data.startDate,
+    end_date: data.end_date || data.endDate || null,
+    total_amount: data.total_amount ?? data.totalAmount,
+    commission_amount: data.commission_amount ?? data.commissionAmount,
+    agent_commission: data.agent_commission ?? data.agentCommission,
+    property_id: data.property_id || data.propertyId || null,
+    owner_id: data.owner_id || data.ownerId || null,
+    tenant_id: data.tenant_id || data.tenantId || null,
+    client_id: data.client_id || data.clientId || null,
+    agent_id: data.agent_id || data.agentId || null,
+    document_url: data.document_url || data.documentUrl || null
+  };
+}
+
+async function validateContractData(data) {
+  if (!contractTypes.has(data.contract_type)) {
+    throw new Error('Type de contrat invalide');
+  }
+  if (!contractStatuses.has(data.status)) {
+    throw new Error('Statut de contrat invalide');
+  }
+
+  const startDate = new Date(data.start_date);
+  if (!data.start_date || Number.isNaN(startDate.getTime())) {
+    throw new Error('Date de début invalide');
+  }
+  const endDate = data.end_date ? new Date(data.end_date) : null;
+  if (data.end_date && Number.isNaN(endDate.getTime())) {
+    throw new Error('Date de fin invalide');
+  }
+  if (endDate && endDate < startDate) {
+    throw new Error('La date de fin doit être postérieure à la date de début');
+  }
+
+  for (const field of requiredContractFields[data.contract_type]) {
+    if (data[field] === null || data[field] === undefined || data[field] === '' || (field === 'total_amount' && Number(data[field]) <= 0)) {
+      throw new Error(`Champ obligatoire manquant : ${field}`);
+    }
+  }
+
+  const [property, owner, tenant, client, agent] = await Promise.all([
+    data.property_id ? prisma.properties.findUnique({ where: { id: data.property_id }, select: { id: true, owner_id: true } }) : null,
+    data.owner_id ? prisma.owners.findUnique({ where: { id: data.owner_id }, select: { id: true } }) : null,
+    data.tenant_id ? prisma.tenants.findUnique({ where: { id: data.tenant_id }, select: { id: true } }) : null,
+    data.client_id ? prisma.clients.findUnique({ where: { id: data.client_id }, select: { id: true } }) : null,
+    data.agent_id ? prisma.users.findUnique({ where: { id: data.agent_id }, select: { id: true, role: true } }) : null
+  ]);
+
+  if (data.property_id && !property) throw new Error('Bien introuvable');
+  if (data.owner_id && !owner) throw new Error('Propriétaire introuvable');
+  if (data.tenant_id && !tenant) throw new Error('Locataire introuvable');
+  if (data.client_id && !client) throw new Error('Client introuvable');
+  if (data.agent_id && !agent) throw new Error('Agent introuvable');
+  if (property?.owner_id && data.owner_id && property.owner_id !== data.owner_id) {
+    throw new Error('Le propriétaire ne correspond pas au propriétaire du bien');
+  }
+  if (data.contract_type === 'bail' && data.status !== 'draft' && property?.id && property.owner_id !== data.owner_id) {
+    throw new Error('Un bail actif doit correspondre au propriétaire du bien');
+  }
+
+  return { ...data, start_date: startDate, end_date: endDate };
+}
+
 // Récupérer tous les contrats avec pagination et filtres optionnels
 export async function getAllContracts(filters = {}, page = 1, limit = 50) {
   const skip = (page - 1) * limit;
@@ -778,25 +856,17 @@ export async function getAllContracts(filters = {}, page = 1, limit = 50) {
 
 // Créer un contrat
 export async function createContract(data) {
-  // Générer une référence unique
-  const reference = await generateContractReference(data.type || data.contract_type);
-  
+  const normalized = normalizeContractData(data);
+  const validated = await validateContractData(normalized);
+  const reference = await generateContractReference(validated.contract_type);
+
   const contractData = {
     reference,
-    contract_type: data.type || data.contract_type,
-    status: data.status || 'draft',
-    start_date: data.start_date || data.startDate ? new Date(data.start_date || data.startDate) : null,
-    end_date: data.end_date || data.endDate ? new Date(data.end_date || data.endDate) : null,
-    total_amount: parseFloat(data.total_amount || data.totalAmount || 0),
-    commission_amount: parseFloat(data.commission_amount || data.commissionAmount || 0),
-    agent_commission: parseFloat(data.agent_commission || data.agentCommission || 0),
-    property_id: data.property_id || data.propertyId || null,
-    owner_id: data.owner_id || data.ownerId || null,
-    tenant_id: data.tenant_id || data.tenantId || null,
-    client_id: data.client_id || data.clientId || null,
-    agent_id: data.agent_id || data.agentId || null,
-    users_contracts_created_byTousers: data.created_by || null,
-    document_url: data.document_url || null
+    ...validated,
+    total_amount: Number(validated.total_amount || 0),
+    commission_amount: Number(validated.commission_amount || 0),
+    agent_commission: Number(validated.agent_commission || 0),
+    created_by: data.created_by || null
   };
 
   const contract = await prisma.contracts.create({
@@ -816,43 +886,17 @@ export async function createContract(data) {
 
 // Mettre à jour un contrat
 export async function updateContract(id, data) {
-  const updateData = {};
-  
-  if (data.type || data.contract_type) {
-    updateData.contract_type = data.type || data.contract_type;
-  }
-  if (data.status) updateData.status = data.status;
-  if (data.start_date || data.startDate) {
-    updateData.start_date = new Date(data.start_date || data.startDate);
-  }
-  if (data.end_date || data.endDate) {
-    updateData.end_date = data.end_date || data.endDate ? new Date(data.end_date || data.endDate) : null;
-  }
-  if (data.total_amount || data.totalAmount) {
-    updateData.total_amount = parseFloat(data.total_amount || data.totalAmount);
-  }
-  if (data.commission_amount || data.commissionAmount) {
-    updateData.commission_amount = parseFloat(data.commission_amount || data.commissionAmount);
-  }
-  if (data.agent_commission || data.agentCommission) {
-    updateData.agent_commission = parseFloat(data.agent_commission || data.agentCommission);
-  }
-  if (data.property_id || data.propertyId) {
-    updateData.property_id = data.property_id || data.propertyId;
-  }
-  if (data.owner_id || data.ownerId) {
-    updateData.owner_id = data.owner_id || data.ownerId;
-  }
-  if (data.tenant_id || data.tenantId) {
-    updateData.tenant_id = data.tenant_id || data.tenantId;
-  }
-  if (data.client_id || data.clientId) {
-    updateData.client_id = data.client_id || data.clientId;
-  }
-  if (data.agent_id || data.agentId) {
-    updateData.agent_id = data.agent_id || data.agentId;
-  }
-  if (data.document_url) updateData.document_url = data.document_url;
+  const existing = await prisma.contracts.findUnique({ where: { id } });
+  if (!existing) throw new Error('Contrat non trouvé');
+
+  const merged = normalizeContractData({ ...existing, ...data });
+  const validated = await validateContractData(merged);
+  const updateData = {
+    ...validated,
+    total_amount: Number(validated.total_amount || 0),
+    commission_amount: Number(validated.commission_amount || 0),
+    agent_commission: Number(validated.agent_commission || 0)
+  };
   if (data.signed_at) updateData.signed_at = new Date(data.signed_at);
 
   const contract = await prisma.contracts.update({
@@ -917,16 +961,16 @@ export async function generateContract(contractId) {
 
   const data = {
     contract,
-    owners: contract.owner,
-    tenants: contract.tenant,
-    clients: contract.client,
-    properties: contract.property,
+    owner: contract.owners,
+    tenant: contract.tenants,
+    client: contract.clients,
+    property: contract.properties,
     startDate: contract.start_date,
     endDate: contract.end_date,
-    rentAmount: contract.property?.monthly_rent || 0,
+    rentAmount: contract.properties?.monthly_rent || 0,
     salePrice: contract.total_amount || 0,
     commissionAmount: contract.commission_amount || 0,
-    depositAmount: (contract.property?.monthly_rent || 0) * 2,
+    depositAmount: (contract.properties?.monthly_rent || 0) * 2,
     agencyFee: contract.commission_amount || 0,
     totalAmount: contract.total_amount || 0
   };
@@ -1005,11 +1049,14 @@ async function triggerContractActions(contract) {
 }
 
 async function createRentSchedule(contract) {
-  console.log(`📅 Création de l'échéancier pour le bail ${contract.reference}`);
+  const result = await generateRentSchedule(contract);
+  console.log(`📅 Échéancier créé pour le bail ${contract.reference}: ${result.created} période(s)`);
+  return result;
 }
 
 async function createRentReminders(contract) {
-  console.log(`🔔 Création des rappels pour le bail ${contract.reference}`);
+  console.log(`🔔 Les rappels J-5/J+1 seront traités automatiquement pour le bail ${contract.reference}`);
+  return { automated: true };
 }
 
 async function activatePropertyManagement(contract) {

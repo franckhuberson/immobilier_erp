@@ -73,7 +73,7 @@ export default function SettingsPage({ session, assetUrl, onResult, onSessionCha
         });
       } catch (error) {
         if (error.response?.status === 400 || error.response?.status === 404) {
-          console.warn('⚠️ [Settings] Route /auth/me/avatar échouée, essai /users/me/avatar');
+          console.warn('[Settings] Route /auth/me/avatar échouée, essai /users/me/avatar');
           // Essai 2 : /users/me/avatar
           response = await api.post('/users/me/avatar', payload, {
             headers: { 'Content-Type': 'multipart/form-data' }
@@ -182,7 +182,6 @@ export default function SettingsPage({ session, assetUrl, onResult, onSessionCha
           <section className="settings-section">
             <div className="settings-section-head">
               <div>
-                <span className="settings-icon">01</span>
                 <div>
                   <h3>Notifications</h3>
                   <p>Choisissez les alertes que vous souhaitez recevoir.</p>
@@ -214,7 +213,6 @@ export default function SettingsPage({ session, assetUrl, onResult, onSessionCha
           <section className="settings-section">
             <div className="settings-section-head">
               <div>
-                <span className="settings-icon">02</span>
                 <div>
                   <h3>Préférences d'affichage</h3>
                   <p>Définissez la présentation de votre espace de travail.</p>
@@ -257,7 +255,6 @@ export default function SettingsPage({ session, assetUrl, onResult, onSessionCha
           <section className="settings-section settings-password">
             <div className="settings-section-head">
               <div>
-                <span className="settings-icon">03</span>
                 <div>
                   <h3>Sécurité du compte</h3>
                   <p>Utilisez un mot de passe personnel d'au moins 8 caractères.</p>

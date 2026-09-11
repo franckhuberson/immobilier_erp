@@ -1,6 +1,7 @@
 import { successResponse, errorResponse } from '../../utils/response.js';
 import { createOwner, listOwners, getOwnerWithRelations, updateOwner, deleteOwner as deleteOwnerService } from './owner.service.js';
 import { z } from 'zod';
+import { notifyWelcome } from '../notifications/notification.service.js';
 
 const ownerIdentitySchema = z.object({
 	fullName: z.string().trim().min(1),
@@ -55,7 +56,8 @@ export async function postOwner(req, res, next) {
 		};
 		
 		const owner = await createOwner(payload);
-		return successResponse(res, owner, 201);
+		const notificationResults = await notifyWelcome(owner);
+		return successResponse(res, { ...owner, notificationResults }, 201);
 	} catch (error) { 
 		next(error); 
 	}

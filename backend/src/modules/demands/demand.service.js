@@ -5,7 +5,16 @@ export function listDemands() {
 }
 
 export function createDemand(payload) {
-  return prisma.demands.create({ data: { client_id: payload.clientId || undefined, users_contracts_created_byTousers: payload.createdBy, demand_type: payload.demandType, description: payload.description, amount: payload.amount || undefined, status: 'non_traite' } });
+  return prisma.demands.create({
+    data: {
+      client_id: payload.clientId || undefined,
+      created_by: payload.createdBy,
+      demand_type: payload.demandType,
+      description: payload.description,
+      amount: payload.amount || undefined,
+      status: 'non_traite'
+    }
+  });
 }
 
 

@@ -101,6 +101,7 @@ model clients {
   last_name                          String         @db.VarChar(100)
   phone                              String         @db.VarChar(20)
   email                              String?        @db.VarChar(255)
+  address                            String?
   client_type                        String?        @db.VarChar(50)
   status                             String?        @default("prospect") @db.VarChar(50)
   source                             String?        @db.VarChar(50)
@@ -122,13 +123,18 @@ model clients {
   id_card_back_url                   String?
   profession                         String?
   id_card_number                     String?        @db.VarChar(50)
+  birth_date                         DateTime?      @db.Date
+  birth_place                        String?        @db.VarChar(100)
+  nationality                        String?        @db.VarChar(50)
+  emergency_contact                  String?        @db.VarChar(20)
+  contact_mode                       String?        @default("physique") @db.VarChar(20)
   appointments                       appointments[]
   call_logs                          call_logs[]
   users_clients_assigned_toTousers   users?         @relation("clients_assigned_toTousers", fields: [assigned_to], references: [id], onUpdate: NoAction)
   users_clients_registered_byTousers users?         @relation("clients_registered_byTousers", fields: [registered_by], references: [id], onUpdate: NoAction)
   contracts                          contracts[]
   demands                            demands[]
-  payments                           payments[]     // ✅ AJOUTÉ
+  payments                           payments[]
 
   @@index([assigned_to], map: "idx_clients_assigned_to")
   @@index([next_follow_up_date], map: "idx_clients_follow_up")
@@ -169,6 +175,7 @@ model contracts {
   tenants                           tenants?        @relation(fields: [tenant_id], references: [id], onUpdate: NoAction)
   documents                         documents[]
   payments                          payments[]
+  payment_periods                   payment_periods[]
 
   @@index([agent_id], map: "idx_contracts_agent")
   @@index([client_id], map: "idx_contracts_client")
@@ -212,12 +219,18 @@ model documents {
   uploaded_at   DateTime?  @default(now()) @db.Timestamp(6)
   is_signed     Boolean?   @default(false)
   signed_at     DateTime?  @db.Timestamp(6)
+  signature_stage String?  @default("unsigned") @db.VarChar(30)
+  client_signature String?
+  client_signed_at DateTime? @db.Timestamp(6)
+  director_signature String?
+  director_signed_at DateTime? @db.Timestamp(6)
   contracts     contracts? @relation(fields: [contract_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
   users         users?     @relation(fields: [uploaded_by], references: [id], onUpdate: NoAction)
 
   @@index([contract_id], map: "idx_documents_contract")
   @@index([document_type], map: "idx_documents_type")
   @@index([uploaded_by], map: "idx_documents_uploaded_by")
+  @@index([signature_stage], map: "idx_documents_signature_stage")
 }
 
 model employees {
@@ -287,6 +300,10 @@ model owners {
   id_document_type    String?      @db.VarChar(20)
   id_card_front_url   String?
   id_card_back_url    String?
+  birth_date          DateTime?    @db.Date
+  birth_place         String?      @db.VarChar(100)
+  nationality         String?      @db.VarChar(50)
+  profession          String?      @db.VarChar(100)
   contracts           contracts[]
   users               users?       @relation(fields: [created_by], references: [id], onUpdate: NoAction)
   payments            payments[]
@@ -302,7 +319,7 @@ model payments {
   id                String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   contract_id       String?     @db.Uuid
   tenant_id         String?     @db.Uuid
-  client_id         String?     @db.Uuid  // ✅ AJOUTÉ
+  client_id         String?     @db.Uuid
   property_id       String?     @db.Uuid
   owner_id          String?     @db.Uuid
   property_unit_id  String?     @db.Uuid
@@ -325,7 +342,7 @@ model payments {
   notes             String?
   
   contracts         contracts?  @relation(fields: [contract_id], references: [id], onUpdate: NoAction)
-  clients           clients?    @relation(fields: [client_id], references: [id], onUpdate: NoAction)  // ✅ AJOUTÉ
+  clients           clients?    @relation(fields: [client_id], references: [id], onUpdate: NoAction)
   owners            owners?     @relation(fields: [owner_id], references: [id], onUpdate: NoAction)
   properties        properties? @relation(fields: [property_id], references: [id], onUpdate: NoAction)
   property_units    property_units? @relation(fields: [property_unit_id], references: [id], onUpdate: NoAction)
@@ -333,7 +350,7 @@ model payments {
   tenants           tenants?    @relation(fields: [tenant_id], references: [id], onUpdate: NoAction)
   payment_periods   payment_periods[]
 
-  @@index([client_id], map: "idx_payments_client")  // ✅ AJOUTÉ
+  @@index([client_id], map: "idx_payments_client")
   @@index([contract_id], map: "idx_payments_contract")
   @@index([payment_date], map: "idx_payments_date")
   @@index([owner_id], map: "idx_payments_owner")
@@ -345,16 +362,30 @@ model payments {
 }
 
 model payment_periods {
-  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  payment_id  String?   @db.Uuid
-  month       Int
-  year        Int
-  amount      Decimal   @db.Decimal(15, 2)
-  is_paid     Boolean?  @default(false)
-  created_at  DateTime? @default(now()) @db.Timestamp(6)
-  payments    payments? @relation(fields: [payment_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  id             String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  contract_id    String?     @db.Uuid
+  payment_id     String?     @db.Uuid
+  tenant_id      String?     @db.Uuid
+  property_id    String?     @db.Uuid
+  month          Int
+  year           Int
+  due_date       DateTime?   @db.Date
+  amount         Decimal     @db.Decimal(15, 2)
+  late_fee       Decimal?    @default(0) @db.Decimal(15, 2)
+  status         String?     @default("pending") @db.VarChar(20)
+  is_paid        Boolean?    @default(false)
+  paid_at        DateTime?   @db.Timestamp(6)
+  created_at     DateTime?   @default(now()) @db.Timestamp(6)
+  contracts      contracts?  @relation(fields: [contract_id], references: [id], onDelete: Cascade)
+  payments       payments?   @relation(fields: [payment_id], references: [id], onDelete: SetNull)
+  tenants        tenants?    @relation(fields: [tenant_id], references: [id], onDelete: SetNull)
+  properties     properties? @relation(fields: [property_id], references: [id], onDelete: SetNull)
+  reminders      reminders[]
 
+  @@unique([contract_id, year, month], map: "uq_payment_periods_contract_year_month")
+  @@index([contract_id], map: "idx_payment_periods_contract")
   @@index([payment_id], map: "idx_payment_periods_payment")
+  @@index([due_date, status], map: "idx_payment_periods_due_status")
   @@index([year, month], map: "idx_payment_periods_month_year")
 }
 
@@ -385,18 +416,18 @@ model payrolls {
 
 model properties {
   id                String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  reference         String           @unique @db.VarChar(50)
-  name              String           @db.VarChar(255)
+  reference         String           @unique @default(dbgenerated("gen_random_uuid()")) @db.VarChar(50)
+  name              String?          @db.VarChar(255)
   address           String
-  city              String           @db.VarChar(100)
+  city              String?          @db.VarChar(100)
   property_type     String           @db.VarChar(50)
-  status            String?          @default("vacant") @db.VarChar(50)
+  status            String?          @default("disponible") @db.VarChar(50)
   surface           Float?
   monthly_rent      Decimal?         @db.Decimal(15, 2)
   sale_price        Decimal?         @db.Decimal(15, 2)
   owner_id          String?          @db.Uuid
   management_status String?          @default("full_management") @db.VarChar(50)
-  photos            String[]
+  photos            String[]         @default([])
   description       String?
   is_featured       Boolean?         @default(false)
   views_count       Int?             @default(0)
@@ -422,6 +453,7 @@ model properties {
   other_properties  properties[]     @relation("propertiesToproperties")
   property_units    property_units[]
   reminders         reminders[]
+  payment_periods   payment_periods[]
 
   @@index([created_by], map: "idx_properties_created_by")
   @@index([management_status], map: "idx_properties_management")
@@ -457,16 +489,20 @@ model reminders {
   sent_at       DateTime?   @default(now()) @db.Timestamp(6)
   sent_via      String?     @db.VarChar(20)
   message       String?
-  status        String?     @default("sent") @db.VarChar(20)
-  properties    properties? @relation(fields: [property_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  tenants       tenants?    @relation(fields: [tenant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  payment_period_id String?          @db.Uuid
+  properties        properties?     @relation(fields: [property_id], references: [id], onDelete: Cascade)
+  payment_periods   payment_periods? @relation(fields: [payment_period_id], references: [id], onDelete: Cascade)
+  tenants           tenants?        @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
 
+  @@unique([payment_period_id, reminder_type], map: "uq_reminders_period_type")
+  @@index([payment_period_id], map: "idx_reminders_payment_period")
   @@index([property_id], map: "idx_reminders_property")
   @@index([sent_at], map: "idx_reminders_sent_at")
   @@index([tenant_id], map: "idx_reminders_tenant")
   @@index([reminder_type], map: "idx_reminders_type")
 }
 
+// ✅ MODÈLE TENANTS CORRIGÉ avec le champ status
 model tenants {
   id                  String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   first_name          String      @db.VarChar(100)
@@ -483,9 +519,15 @@ model tenants {
   created_by          String?     @db.Uuid
   created_at          DateTime?   @default(now()) @db.Timestamp(6)
   updated_at          DateTime?   @default(now()) @db.Timestamp(6)
+  birth_date          DateTime?   @db.Date
+  birth_place         String?     @db.VarChar(100)
+  nationality         String?     @db.VarChar(50)
+  profession          String?     @db.VarChar(100)
+  status              String?     @default("prospect") @db.VarChar(50)  // ✅ AJOUT
   contracts           contracts[]
   payments            payments[]
   reminders           reminders[]
+  payment_periods     payment_periods[]
   users               users?      @relation(fields: [created_by], references: [id], onUpdate: NoAction)
 
   @@index([created_by], map: "idx_tenants_created_by")

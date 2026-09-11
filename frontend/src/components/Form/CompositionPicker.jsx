@@ -74,7 +74,7 @@ export default function CompositionPicker({ value, onChange }) {
                     onClick={() => changeQuantity(type, -1)}
                     aria-label={`Diminuer le nombre de ${label}`}
                   >
-                    −
+                    Diminuer
                   </button>
                   <output>{selected.quantity}</output>
                   <button
@@ -82,7 +82,7 @@ export default function CompositionPicker({ value, onChange }) {
                     onClick={() => changeQuantity(type, 1)}
                     aria-label={`Augmenter le nombre de ${label}`}
                   >
-                    ＋
+                    Augmenter
                   </button>
                 </div>
 

@@ -5,12 +5,17 @@ export async function linkClientToProperty(clientId, propertyId, compositionId, 
   return prisma.$transaction(async (transaction) => {
     const [client, property] = await Promise.all([
       transaction.clients.findUnique({ where: { id: clientId } }),
-      transaction.properties.findUnique({ where: { id: propertyId }, include: { compositions: true } })
+      transaction.properties.findUnique({ 
+        where: { id: propertyId }, 
+        include: { property_units: true }
+      })
     ]);
+    
     if (!client) throw Object.assign(new Error('Client introuvable'), { statusCode: 404 });
     if (!property) throw Object.assign(new Error('Bien introuvable'), { statusCode: 404 });
     if (!['loue', 'en_vente'].includes(property.objective)) throw Object.assign(new Error('Le bien doit avoir l’objectif Loué ou En vente'), { statusCode: 400 });
-    const composition = property.compositions.find((item) => item.id === compositionId);
+    
+    const composition = property.property_units.find((item) => item.id === compositionId);
     if (!composition) throw Object.assign(new Error('Composition non liée à ce bien'), { statusCode: 400 });
     if (composition.available_quantity < quantity) throw Object.assign(new Error(`Seulement ${composition.available_quantity} unité(s) disponible(s)`), { statusCode: 409 });
 
@@ -21,40 +26,88 @@ export async function linkClientToProperty(clientId, propertyId, compositionId, 
     let partyId;
 
     if (property.objective === 'loue') {
-      const tenant = await transaction.tenants.create({ data: { first_name: firstName, last_name: lastName, phone: client.phone, email: client.email, current_property_id: property.id, notes: `Créé depuis le client ${client.id}` } });
+      const tenant = await transaction.tenants.create({ 
+        data: { 
+          first_name: firstName, 
+          last_name: lastName, 
+          phone: client.phone, 
+          email: client.email, 
+          current_property_id: property.id, 
+          notes: `Créé depuis le client ${client.id}`,
+          status: 'actif'
+        } 
+      });
       partyId = tenant.id;
     } else {
-      const owner = await transaction.owners.create({ data: { first_name: firstName, last_name: lastName, phone: client.phone, email: client.email, address: client.profession, notes: `Créé depuis le client ${client.id}` } });
-      await transaction.properties.update({ where: { id: property.id }, data: { owner_id: owner.id } });
+      const owner = await transaction.owners.create({ 
+        data: { 
+          first_name: firstName, 
+          last_name: lastName, 
+          phone: client.phone, 
+          email: client.email, 
+          address: client.profession, 
+          notes: `Créé depuis le client ${client.id}` 
+        } 
+      });
+      await transaction.properties.update({ 
+        where: { id: property.id }, 
+        data: { owner_id: owner.id } 
+      });
       partyId = owner.id;
     }
 
+    // ✅ CORRECTION : Utiliser les relations au lieu des champs directs
     const contract = await transaction.contracts.create({
       data: {
         reference,
         contract_type: contractType,
-        property_id: property.id,
-        composition_id: composition.id,
-        composition_quantity: quantity,
-        client_id: client.id,
-        tenant_id: property.objective === 'loue' ? partyId : undefined,
-        owner_id: property.objective === 'en_vente' ? partyId : undefined,
         start_date: new Date(),
         status: 'active',
-        users_contracts_created_byTousers: createdBy
+        composition_quantity: quantity,
+        
+        // Relations
+        properties: { connect: { id: property.id } },
+        property_units: { connect: { id: composition.id } },
+        clients: { connect: { id: client.id } },
+        users_contracts_created_byTousers: { connect: { id: createdBy } },
+        
+        // Relations conditionnelles
+        ...(property.objective === 'loue' 
+          ? { tenants: { connect: { id: partyId } } }
+          : { owners: { connect: { id: partyId } } }
+        )
       }
     });
 
-    await transaction.property_units.update({ where: { id: composition.id }, data: { available_quantity: { decrement: quantity } } });
-    const remaining = await transaction.property_units.aggregate({ where: { property_id: property.id }, _sum: { available_quantity: true } });
-    await transaction.properties.update({ where: { id: property.id }, data: { status: Number(remaining._sum.available_quantity || 0) > 0 ? 'disponible' : 'non_disponible' } });
-    await transaction.clients.update({ where: { id: client.id }, data: { status: 'client' } });
-    if (demandId) await transaction.demands.update({ where: { id: demandId }, data: { status: 'traite' } });
+    await transaction.property_units.update({ 
+      where: { id: composition.id }, 
+      data: { available_quantity: { decrement: quantity } } 
+    });
+    
+    const remaining = await transaction.property_units.aggregate({ 
+      where: { property_id: property.id }, 
+      _sum: { available_quantity: true } 
+    });
+    
+    await transaction.properties.update({ 
+      where: { id: property.id }, 
+      data: { 
+        status: Number(remaining._sum.available_quantity || 0) > 0 ? 'disponible' : 'non_disponible' 
+      } 
+    });
+    
+    await transaction.clients.update({ 
+      where: { id: client.id }, 
+      data: { status: 'client' } 
+    });
+    
+    if (demandId) {
+      await transaction.demands.update({ 
+        where: { id: demandId }, 
+        data: { status: 'traite' } 
+      });
+    }
+    
     return { contract, partyId, objective: property.objective, quantityTaken: quantity };
   });
 }
-
-
-
-
-

@@ -5,7 +5,8 @@ import {
   postTenant, 
   putTenant, 
   deleteTenant,
-  getTenantStats 
+  getTenantStats,
+  patchTenantState
 } from './tenant.controller.js';
 import { identityUpload } from '../../middlewares/upload.js';
 
@@ -24,6 +25,7 @@ router.put('/:id', identityUpload.fields([
   { name: 'documentFront', maxCount: 1 },
   { name: 'documentBack', maxCount: 1 }
 ]), putTenant);
+router.patch('/:id/state', patchTenantState);
 router.delete('/:id', deleteTenant);
 
 export default router;

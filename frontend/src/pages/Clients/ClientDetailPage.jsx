@@ -84,7 +84,7 @@ export default function ClientDetailPage({ onResult, onNavigate, page }) {
   };
 
   if (loading) return <Loading text="Chargement des données..." />;
-  if (error) return <Empty text={`❌ ${error}`} />;
+  if (error) return <Empty text={error} />;
   if (!client) return <Empty text="Client non trouvé" />;
 
   const totalContracts = client.contracts?.length || 0;
@@ -227,7 +227,7 @@ export default function ClientDetailPage({ onResult, onNavigate, page }) {
                 {contract.tenants && (
                   <div className="contract-tenant">
                     <span>Locataire: <strong>{contract.tenants.first_name} {contract.tenants.last_name}</strong></span>
-                    {contract.tenants.phone && <span className="tenant-phone">📱 {contract.tenants.phone}</span>}
+                    {contract.tenants.phone && <span className="tenant-phone">Téléphone : {contract.tenants.phone}</span>}
                   </div>
                 )}
                 {contract.owners && (

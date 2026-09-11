@@ -17,6 +17,102 @@ const RECEIPT_LABELS = {
   [RECEIPT_TYPES.OWNER_REVERSAL]: 'Relevé de reversement'
 };
 
+async function validatePaymentReferences(payload) {
+  if (payload.contractId) {
+    const contract = await prisma.contracts.findUnique({
+      where: { id: String(payload.contractId) },
+      select: { id: true, tenant_id: true, owner_id: true, property_id: true }
+    });
+    if (!contract) throw new Error('Contrat introuvable');
+    if (payload.tenantId && contract.tenant_id !== String(payload.tenantId)) {
+      throw new Error('Le locataire ne correspond pas au contrat');
+    }
+    if (payload.ownerId && contract.owner_id !== String(payload.ownerId)) {
+      throw new Error('Le propriétaire ne correspond pas au contrat');
+    }
+    if (payload.propertyId && contract.property_id && contract.property_id !== String(payload.propertyId)) {
+      throw new Error('Le bien ne correspond pas au contrat');
+    }
+  }
+
+  const references = [
+    ['tenantId', 'tenants', payload.tenantId],
+    ['clientId', 'clients', payload.clientId],
+    ['ownerId', 'owners', payload.ownerId],
+    ['propertyId', 'properties', payload.propertyId]
+  ];
+  for (const [label, model, id] of references) {
+    if (id && !(await prisma[model].findUnique({ where: { id: String(id) }, select: { id: true } }))) {
+      throw new Error(`${label} introuvable`);
+    }
+  }
+}
+
+function accountingDataForPayment(payment) {
+  const isOwnerReversal = payment.payment_type === RECEIPT_TYPES.OWNER_REVERSAL;
+  const common = {
+    entry_date: payment.payment_date,
+    description: `Paiement ${payment.payment_type || 'manuel'} ${payment.receipt_number || payment.id}`,
+    reference: payment.receipt_number || payment.reference || payment.id,
+    entry_type: 'paiement',
+    source_id: payment.id,
+    source_type: 'payment',
+    created_by: payment.recorded_by || null
+  };
+
+  return [
+    {
+      ...common,
+      account_number: isOwnerReversal ? '467' : '512',
+      account_name: isOwnerReversal ? 'Dettes envers les propriétaires' : 'Banque et caisse',
+      debit_amount: payment.amount,
+      credit_amount: 0
+    },
+    {
+      ...common,
+      account_number: isOwnerReversal ? '512' : '706',
+      account_name: isOwnerReversal ? 'Banque et caisse' : 'Produits des services immobiliers',
+      debit_amount: 0,
+      credit_amount: payment.amount
+    }
+  ];
+}
+
+async function createPaymentAccountingEntry(transaction, payment) {
+  await transaction.accounting_entries.createMany({ data: accountingDataForPayment(payment) });
+}
+
+async function markRentSchedulePaid(transaction, payment) {
+  if (payment.payment_type !== RECEIPT_TYPES.RENT || !payment.contract_id || !payment.period_month || !payment.period_year) return;
+
+  const schedule = await transaction.payment_periods.findUnique({
+    where: { contract_id_year_month: { contract_id: payment.contract_id, year: payment.period_year, month: payment.period_month } }
+  });
+  if (!schedule || schedule.is_paid) return;
+
+  await transaction.payment_periods.update({
+    where: { id: schedule.id },
+    data: { payment_id: payment.id, is_paid: true, status: 'paid', paid_at: new Date() }
+  });
+
+  const lateFee = Number(schedule.late_fee || 0);
+  if (lateFee > 0 && Number(payment.amount) >= Number(schedule.amount) + lateFee) {
+    const common = {
+      entry_date: payment.payment_date,
+      description: `Pénalité de retard loyer ${payment.receipt_number || payment.id}`,
+      reference: payment.receipt_number || payment.id,
+      entry_type: 'penalite_retard',
+      source_id: payment.id,
+      source_type: 'payment',
+      created_by: payment.recorded_by || null
+    };
+    await transaction.accounting_entries.createMany({ data: [
+      { ...common, account_number: '512', account_name: 'Banque et caisse', debit_amount: lateFee, credit_amount: 0 },
+      { ...common, account_number: '758', account_name: 'Produits divers - pénalités', debit_amount: 0, credit_amount: lateFee }
+    ] });
+  }
+}
+
 // ============================================================
 // 2. GENERER UN NUMERO DE RECU UNIQUE
 // ============================================================
@@ -88,6 +184,7 @@ export async function listPayments() {
 // ============================================================
 
 export async function createManualPayment(payload) {
+  await validatePaymentReferences(payload);
   const receiptNumber = `REC-${Date.now()}`;
   
   const paymentType = {
@@ -126,12 +223,19 @@ export async function createManualPayment(payload) {
     payment_type: paymentType,
     receipt_number: receiptNumber,
     recorded_by: payload.recordedBy || null,
-    notes: payload.notes || null
+    notes: payload.notes || null,
+    period_month: paymentType === RECEIPT_TYPES.RENT ? Number(payload.month) : null,
+    period_year: paymentType === RECEIPT_TYPES.RENT ? Number(payload.year) : null
   };
   
   console.log('📦 [createManualPayment] Données:', JSON.stringify(data, null, 2));
 
-  const payment = await prisma.payments.create({ data });
+  const payment = await prisma.$transaction(async (transaction) => {
+    const createdPayment = await transaction.payments.create({ data });
+    await createPaymentAccountingEntry(transaction, createdPayment);
+    await markRentSchedulePaid(transaction, createdPayment);
+    return createdPayment;
+  });
   
   // ✅ Récupérer avec le contrat inclus
   const paymentWithContract = await prisma.payments.findUnique({
@@ -151,6 +255,19 @@ export async function createRentPayment(payload) {
 
   if (!tenantId) throw new Error('tenantId est obligatoire');
   if (!amount || Number(amount) <= 0) throw new Error('Montant invalide');
+  await validatePaymentReferences(payload);
+
+  const existingPayment = await prisma.payments.findFirst({
+    where: {
+      tenant_id: String(tenantId),
+      contract_id: contractId ? String(contractId) : null,
+      payment_type: RECEIPT_TYPES.RENT,
+      period_month: Number(month),
+      period_year: Number(year)
+    },
+    select: { id: true }
+  });
+  if (existingPayment) throw new Error('Un loyer existe déjà pour cette période');
 
   const receiptNumber = generateReceiptNumber(RECEIPT_TYPES.RENT);
 
@@ -174,7 +291,12 @@ export async function createRentPayment(payload) {
   
   console.log('📦 [createRentPayment] Données:', JSON.stringify(data, null, 2));
 
-  const payment = await prisma.payments.create({ data });
+  const payment = await prisma.$transaction(async (transaction) => {
+    const createdPayment = await transaction.payments.create({ data });
+    await createPaymentAccountingEntry(transaction, createdPayment);
+    await markRentSchedulePaid(transaction, createdPayment);
+    return createdPayment;
+  });
   
   // ✅ Récupérer avec le contrat inclus
   const paymentWithContract = await prisma.payments.findUnique({
@@ -197,6 +319,7 @@ export async function createOwnerReversal(payload) {
 
   if (!ownerId) throw new Error('ownerId est obligatoire');
   if (!amount || Number(amount) <= 0) throw new Error('Montant invalide');
+  await validatePaymentReferences(payload);
 
   const receiptNumber = generateReceiptNumber(RECEIPT_TYPES.OWNER_REVERSAL);
 
@@ -219,7 +342,11 @@ export async function createOwnerReversal(payload) {
   
   console.log('📦 [createOwnerReversal] Données:', JSON.stringify(data, null, 2));
 
-  const payment = await prisma.payments.create({ data });
+  const payment = await prisma.$transaction(async (transaction) => {
+    const createdPayment = await transaction.payments.create({ data });
+    await createPaymentAccountingEntry(transaction, createdPayment);
+    return createdPayment;
+  });
   
   // ✅ Récupérer avec le contrat inclus
   const paymentWithContract = await prisma.payments.findUnique({
@@ -242,6 +369,7 @@ export async function createVisitPayment(payload) {
 
   if (!clientId) throw new Error('clientId est obligatoire');
   if (!amount || Number(amount) <= 0) throw new Error('Montant invalide');
+  await validatePaymentReferences(payload);
 
   const receiptNumber = generateReceiptNumber(RECEIPT_TYPES.VISIT);
 
@@ -261,7 +389,11 @@ export async function createVisitPayment(payload) {
   
   console.log('📦 [createVisitPayment] Données:', JSON.stringify(data, null, 2));
 
-  const payment = await prisma.payments.create({ data });
+  const payment = await prisma.$transaction(async (transaction) => {
+    const createdPayment = await transaction.payments.create({ data });
+    await createPaymentAccountingEntry(transaction, createdPayment);
+    return createdPayment;
+  });
   
   // ✅ Récupérer avec le client inclus
   const paymentWithClient = await prisma.payments.findUnique({

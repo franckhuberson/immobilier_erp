@@ -12,7 +12,7 @@ const __dirname = path.dirname(__filename);
  * @param {string} fileName - Nom du fichier
  * @returns {Promise<Buffer>} Buffer du PDF
  */
-export async function generatePDF(text, fileName) {
+export async function generatePDF(text, fileName, signatureImage = null) {
   return new Promise((resolve, reject) => {
     try {
       const chunks = [];
@@ -34,14 +34,30 @@ export async function generatePDF(text, fileName) {
       });
       doc.on('error', (err) => reject(err));
 
+      const contentWidth = doc.page.width - doc.page.margins.left - doc.page.margins.right;
+      const addPageHeader = () => {
+        doc.save();
+        doc.fillColor('#173b56').font('Helvetica-Bold').fontSize(9).text('SIGB | Société Immobilière de Gestion de Biens', doc.page.margins.left, 24, { width: contentWidth, align: 'center' });
+        doc.restore();
+        doc.moveDown(1.5);
+      };
+      const addPageFooter = () => {
+        doc.save();
+        doc.fillColor('#78838a').font('Helvetica').fontSize(8).text(`Document SIGB - ${fileName || 'Contrat'}`, doc.page.margins.left, doc.page.height - 32, { width: contentWidth, align: 'center' });
+        doc.restore();
+      };
+
+      addPageHeader();
       doc.font('Helvetica');
-      doc.fontSize(10);
+      doc.fontSize(10).fillColor('#263238');
 
       const lines = text.split('\n');
 
       lines.forEach((line) => {
-        if (doc.y > 750) {
+        if (doc.y > doc.page.height - 70) {
+          addPageFooter();
           doc.addPage();
+          addPageHeader();
         }
 
         const trimmedLine = line.trim();
@@ -53,18 +69,37 @@ export async function generatePDF(text, fileName) {
             (trimmedLine.match(/^[A-Z\s]{10,}/) && trimmedLine.length > 20)) {
           doc.font('Helvetica-Bold');
           doc.fontSize(12);
-          doc.text(trimmedLine, { align: 'left' });
+          doc.text(trimmedLine, { width: contentWidth, align: 'left' });
           doc.font('Helvetica');
           doc.fontSize(10);
         } else if (trimmedLine.startsWith('—') || trimmedLine.startsWith('●')) {
-          doc.text(trimmedLine, { indent: 20 });
+          doc.text(trimmedLine, { width: contentWidth - 20, indent: 20 });
         } else if (trimmedLine.includes('Signature') || trimmedLine.includes('bon pour')) {
-          doc.text(trimmedLine);
+          doc.text(trimmedLine, { width: contentWidth });
           doc.moveDown(0.5);
         } else {
-          doc.text(trimmedLine);
+          doc.text(trimmedLine, { width: contentWidth });
         }
       });
+
+      const signatures = typeof signatureImage === 'string'
+        ? [{ label: 'Signature électronique manuscrite', image: signatureImage }]
+        : [
+            { label: 'Signature du client', image: signatureImage?.client },
+            { label: 'Signature du directeur', image: signatureImage?.director }
+          ].filter((signature) => signature.image);
+
+      if (signatures.length) {
+        if (doc.y > doc.page.height - 180) doc.addPage();
+        doc.moveDown(1);
+        signatures.forEach((signature) => {
+          doc.font('Helvetica-Bold').fontSize(10).text(signature.label, { width: contentWidth });
+          doc.image(Buffer.from(signature.image.replace(/^data:image\/\w+;base64,/, ''), 'base64'), { fit: [180, 70], align: 'left' });
+          doc.font('Helvetica').fontSize(9).text(`Signé le ${new Date().toLocaleDateString('fr-FR')}`, { width: contentWidth });
+          doc.moveDown(0.5);
+        });
+      }
+      addPageFooter();
 
       doc.end();
     } catch (error) {

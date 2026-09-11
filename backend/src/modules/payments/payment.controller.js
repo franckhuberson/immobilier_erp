@@ -1,5 +1,6 @@
 import { successResponse, errorResponse } from '../../utils/response.js';
 import paymentService from './payment.service.js';
+import { listRentSchedules, processRentSchedules } from './rentSchedule.service.js';
 
 // ✅ Récupérer tous les paiements
 export async function getPayments(req, res, next) {
@@ -31,7 +32,9 @@ export async function createManualPayment(req, res, next) {
       kind: payload.kind || payload.payment_type || payload.paymentType || 'loyer',
       reference: payload.reference || null,
       notes: payload.notes || null,
-      recordedBy: req.user?.id || null
+      month: Number(payload.month || new Date().getMonth() + 1),
+      year: Number(payload.year || new Date().getFullYear()),
+      recordedBy: req.user?.userId || null
     };
     
     console.log('✅ Payload normalisé pour manual:', JSON.stringify(normalizedPayload, null, 2));
@@ -68,7 +71,7 @@ export async function createRentPayment(req, res, next) {
       paymentDate: body.paymentDate || body.payment_date || new Date(),
       paymentMethod: body.paymentMethod || body.payment_method || 'mobile_money',
       notes: body.notes || null,
-      recordedBy: req.user?.id || null
+      recordedBy: req.user?.userId || null
     };
     
     console.log('✅ Payload normalisé pour rent:', JSON.stringify(normalizedPayload));
@@ -103,7 +106,7 @@ export async function createOwnerReversal(req, res, next) {
       year: Number(body.year || new Date().getFullYear()),
       paymentDate: body.paymentDate || body.payment_date || new Date(),
       notes: body.notes || null,
-      recordedBy: req.user?.id || null
+      recordedBy: req.user?.userId || null
     };
     
     console.log('✅ Payload normalisé pour owner-reversal:', JSON.stringify(normalizedPayload));
@@ -136,7 +139,7 @@ export async function createVisitPayment(req, res, next) {
       paymentDate: body.paymentDate || body.payment_date || new Date(),
       paymentMethod: body.paymentMethod || body.payment_method || 'especes',
       notes: body.notes || null,
-      recordedBy: req.user?.id || null
+      recordedBy: req.user?.userId || null
     };
     
     console.log('✅ Payload normalisé pour visit:', JSON.stringify(normalizedPayload));
@@ -156,6 +159,22 @@ export async function getPaymentStats(req, res, next) {
     return successResponse(res, stats);
   } catch (error) {
     console.error('❌ getPaymentStats:', error);
+    return errorResponse(res, error.message, 500);
+  }
+}
+
+export async function getRentSchedules(req, res, next) {
+  try {
+    return successResponse(res, await listRentSchedules({ contractId: req.query.contractId, status: req.query.status }));
+  } catch (error) {
+    return errorResponse(res, error.message, 500);
+  }
+}
+
+export async function runRentScheduleProcessing(_req, res, next) {
+  try {
+    return successResponse(res, await processRentSchedules());
+  } catch (error) {
     return errorResponse(res, error.message, 500);
   }
 }

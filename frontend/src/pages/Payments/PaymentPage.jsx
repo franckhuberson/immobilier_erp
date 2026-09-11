@@ -65,6 +65,7 @@ export default function PaymentPage({ onResult }) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [open, setOpen] = useState(false);
+  const [searchTerm, setSearchTerm] = useState('');
   
   const [form, setForm] = useState({
     method: 'especes',
@@ -205,6 +206,27 @@ export default function PaymentPage({ onResult }) {
   }
 
   const totalAmount = Object.values(form.selectedFees).reduce((sum, amount) => sum + (Number(amount) || 0), 0);
+  const totalCollected = payments.reduce((sum, payment) => sum + (Number(payment.amount) || 0), 0);
+  const currentMonth = new Date().getMonth();
+  const currentYear = new Date().getFullYear();
+  const monthCollected = payments
+    .filter((payment) => {
+      const paymentDate = new Date(payment.payment_date || payment.paymentDate);
+      return paymentDate.getMonth() === currentMonth && paymentDate.getFullYear() === currentYear;
+    })
+    .reduce((sum, payment) => sum + (Number(payment.amount) || 0), 0);
+  const visiblePayments = payments.filter((payment) => {
+    const term = searchTerm.trim().toLowerCase();
+    if (!term) return true;
+    return [
+      payment.receipt_number,
+      payment.receiptNumber,
+      payment.reference,
+      payment.contracts?.reference,
+      getPaymentPersonName(payment),
+      payment.payment_type
+    ].filter(Boolean).some((value) => String(value).toLowerCase().includes(term));
+  });
 
   function feeNeedsMonths(feeId) {
     const fee = feeItems.find(f => f.id === feeId);
@@ -290,8 +312,8 @@ export default function PaymentPage({ onResult }) {
       <div class="receipt-part client">
         <div class="header">
           <div class="header-top"><img src="${COMPANY_INFO.logo}" alt="SIGB" class="logo" onerror="this.style.display='none'"/><div><div class="company-name">${COMPANY_INFO.name}</div><div class="company-full-name">${COMPANY_INFO.fullName}</div></div></div>
-          <div class="company-contact">📞 ${COMPANY_INFO.phones} | ✉️ ${COMPANY_INFO.email}</div>
-          <div class="company-contact">🌐 ${COMPANY_INFO.website}</div>
+          <div class="company-contact">Téléphone : ${COMPANY_INFO.phones} | E-mail : ${COMPANY_INFO.email}</div>
+          <div class="company-contact">Site : ${COMPANY_INFO.website}</div>
           <div class="company-expertises">${COMPANY_INFO.expertises}</div>
         </div>
         <div class="title">REÇU DE PAIEMENT - CLIENT</div>
@@ -359,7 +381,7 @@ export default function PaymentPage({ onResult }) {
     const htmlContent = generateReceiptHTML(payment);
     const printWindow = window.open('', '_blank', 'width=1100,height=700');
     if (!printWindow) return;
-    const htmlWithButton = htmlContent.replace('</body>', `<div style="text-align:center;margin:15px 0;position:fixed;bottom:10px;left:50%;transform:translateX(-50%);z-index:1000;"><button onclick="window.print()" style="padding:12px 40px;background:#1a5276;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:16px;font-weight:bold;">🖨️ Imprimer le reçu</button></div></body>`);
+    const htmlWithButton = htmlContent.replace('</body>', `<div style="text-align:center;margin:15px 0;position:fixed;bottom:10px;left:50%;transform:translateX(-50%);z-index:1000;"><button onclick="window.print()" style="padding:12px 40px;background:#1a5276;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:16px;font-weight:bold;">Imprimer le reçu</button></div></body>`);
     printWindow.document.write(htmlWithButton);
     printWindow.document.close();
   }
@@ -497,16 +519,26 @@ export default function PaymentPage({ onResult }) {
       <div className="section-head">
         <div>
           <p className="eyebrow">TRÉSORERIE</p>
-          <h2>Versements</h2>
+          <h2>Encaissements</h2>
+          <p className="muted">Enregistrez les paiements, suivez les reçus et consultez les opérations de trésorerie.</p>
         </div>
         <button className="primary" onClick={() => setOpen(!open)}>
-          ＋ {open ? 'Fermer' : 'Nouveau versement'}
+              {open ? 'Fermer' : 'Nouveau versement'}
         </button>
       </div>
 
+      <div className="payment-metrics">
+        <div className="payment-metric"><span>Total encaissé</span><strong>{money(totalCollected)}</strong><small>{payments.length} opération(s)</small></div>
+        <div className="payment-metric payment-metric-current"><span>Ce mois</span><strong>{money(monthCollected)}</strong><small>Depuis le début du mois</small></div>
+        <div className="payment-metric payment-metric-pending"><span>Saisie en cours</span><strong>{money(totalAmount)}</strong><small>{Object.keys(form.selectedFees).length} nature(s) sélectionnée(s)</small></div>
+      </div>
+
       {open && (
-        <form className="form-panel" onSubmit={submit}>
-          <h3>Nouveau versement</h3>
+        <form className="form-panel payment-entry-form" onSubmit={submit}>
+          <div className="payment-form-heading">
+            <div><p className="eyebrow">NOUVELLE OPÉRATION</p><h3>Saisir un encaissement</h3></div>
+            <p className="muted">Associez le paiement à la personne et au contrat concernés.</p>
+          </div>
           
           <div className="form-grid two-cols">
             <label>
@@ -550,7 +582,7 @@ export default function PaymentPage({ onResult }) {
           )}
 
           <div className="fee-selection">
-            <h4>Natures * (plusieurs possible)</h4>
+            <div className="fee-selection-heading"><div><h4>Natures de paiement</h4><p className="muted">Sélectionnez une ou plusieurs natures.</p></div><span className="required-note">Obligatoire</span></div>
             <div className="fee-grid">
               {feeItems.map(fee => (
                 <div key={fee.id} className={`fee-item ${form.selectedFees[fee.id] !== undefined ? 'selected' : ''}`}>
@@ -574,10 +606,10 @@ export default function PaymentPage({ onResult }) {
                           <select value={m.year} onChange={(e) => updateMonth(fee.id, index, 'year', e.target.value)}>
                             {[2024, 2025, 2026, 2027, 2028].map(y => <option key={y} value={y}>{y}</option>)}
                           </select>
-                          <button type="button" className="btn-remove-month" onClick={() => removeMonth(fee.id, index)}>✕</button>
+                          <button type="button" className="btn-remove-month" onClick={() => removeMonth(fee.id, index)}>Supprimer</button>
                         </div>
                       ))}
-                      <button type="button" className="btn-add-month" onClick={() => addMonth(fee.id)}>＋ Ajouter un mois</button>
+                      <button type="button" className="btn-add-month" onClick={() => addMonth(fee.id)}>Ajouter un mois</button>
                     </div>
                   )}
                 </div>
@@ -611,16 +643,16 @@ export default function PaymentPage({ onResult }) {
         </form>
       )}
 
-      <div className="table-panel">
+      <div className="table-panel payment-history-panel">
         <div className="table-title">
-          <h3>Historique</h3>
-          <p>{payments.length} opération(s)</p>
+          <div><h3>Historique des encaissements</h3><p className="table-caption">{visiblePayments.length} opération(s) affichée(s)</p></div>
+          <input className="payment-search" type="search" placeholder="Rechercher un reçu, contrat ou client" value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} />
         </div>
-        {payments.length ? (
+        {visiblePayments.length ? (
           <table>
             <thead>
               <tr>
-                <th>N° Reçu</th>
+                <th className="receipt-column">N° Reçu</th>
                 <th>Date</th>
                 <th>Personne</th>
                 <th>Contrat</th>
@@ -629,27 +661,57 @@ export default function PaymentPage({ onResult }) {
               </tr>
             </thead>
             <tbody>
-              {payments.map(p => (
+              {visiblePayments.map(p => (
                 <tr key={p.id}>
-                  <td><strong>{p.receipt_number || p.receiptNumber || p.reference || p.id}</strong></td>
+                  <td className="receipt-column"><strong>{p.receipt_number || p.receiptNumber || p.reference || p.id}</strong></td>
                   <td>{date(p.payment_date || p.paymentDate)}</td>
                   <td>{getPaymentPersonName(p)}</td>
                   <td>{getContractRef(p) || '—'}</td>
                   <td>{money(p.amount)}</td>
                   <td>
                     <div style={{ display: 'flex', gap: '6px' }}>
-                      <button className="btn-download" onClick={() => downloadReceiptPDF(p)}>📥 Télécharger</button>
-                      <button className="btn-print" onClick={() => printReceipt(p)}>🖨️ Imprimer</button>
+                      <button className="btn-download" onClick={() => downloadReceiptPDF(p)}>Télécharger</button>
+                      <button className="btn-print" onClick={() => printReceipt(p)}>Imprimer</button>
                     </div>
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
-        ) : <Empty text="Aucun versement." />}
+        ) : <Empty text={searchTerm ? 'Aucun encaissement ne correspond à la recherche.' : 'Aucun encaissement enregistré.'} />}
       </div>
       
       <style>{`
+        .payment-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 0 0 18px; }
+        .payment-metric { background: #fff; border: 1px solid #e5e1db; border-top: 3px solid #65879b; border-radius: 7px; padding: 17px 18px; min-width: 0; }
+        .payment-metric-current { border-top-color: #63a17c; }
+        .payment-metric-pending { border-top-color: #e27459; }
+        .payment-metric span, .payment-metric small { display: block; color: #738087; font-size: 10px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+        .payment-metric strong { display: block; margin: 9px 0 5px; color: #173b56; font: 700 21px 'Space Grotesk', sans-serif; overflow-wrap: anywhere; }
+        .payment-metric small { color: #9aa3a7; font-size: 11px; font-weight: 400; letter-spacing: 0; text-transform: none; }
+        .payment-entry-form { display: block; }
+        .payment-form-heading, .fee-selection-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; border-bottom: 1px solid #eeeae4; padding-bottom: 15px; margin-bottom: 18px; }
+        .payment-form-heading h3, .fee-selection-heading h4 { margin: 0; }
+        .payment-form-heading .muted, .fee-selection-heading .muted { margin: 5px 0 0; font-size: 12px; }
+        .fee-selection { width: 100%; margin-top: 4px; }
+        .fee-selection h4 { font-size: 15px; }
+        .required-note { color: #a44231; font-size: 10px; font-weight: 700; text-transform: uppercase; }
+        .fee-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+        .fee-item { display: flex; flex-direction: column; gap: 9px; min-width: 0; padding: 12px; background: #fbfaf8; border: 1px solid #e5e1db; border-radius: 6px; }
+        .fee-item.selected { background: #f1f7f4; border-color: #80b395; box-shadow: inset 0 0 0 1px #80b395; }
+        .fee-checkbox { display: flex !important; flex-direction: row !important; align-items: flex-start; gap: 8px !important; color: #34464d !important; font-size: 12px !important; line-height: 1.35; text-transform: none !important; letter-spacing: 0 !important; }
+        .fee-checkbox input { flex: 0 0 auto; width: 16px !important; min-height: 16px; margin-top: 1px; }
+        .fee-item > input[type='number'] { width: 100%; min-width: 0; }
+        .fee-total { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; padding: 14px 16px; background: #173b56; border-radius: 6px; color: #fff; }
+        .fee-total span { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; }
+        .fee-total strong { font: 700 20px 'Space Grotesk', sans-serif; }
+        .payment-history-panel { overflow: hidden; }
+        .payment-history-panel .table-title { align-items: center; flex-wrap: wrap; }
+        .table-caption { margin: 4px 0 0; color: #899398; font-size: 11px; }
+        .payment-search { width: min(100%, 310px); min-height: 40px; padding: 9px 11px; background: #fbfaf8; border: 1px solid #d9d5ce; border-radius: 5px; color: #17212b; }
+        .payment-search:focus { border-color: #6a91a5; outline: 0; box-shadow: 0 0 0 3px #e2eef1; }
+        .receipt-column { width: 125px; max-width: 125px; }
+        .receipt-column strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .btn-download { background: #e8f5ed; border: 1px solid #63a17c; border-radius: 4px; padding: 4px 10px; cursor: pointer; font-size: 11px; color: #28714e; white-space: nowrap; }
         .btn-download:hover { background: #d0e8d8; }
         .btn-print { background: #f0f4f8; border: 1px solid #d0d8e0; border-radius: 4px; padding: 4px 10px; cursor: pointer; font-size: 11px; color: #285c6d; white-space: nowrap; }
@@ -661,6 +723,8 @@ export default function PaymentPage({ onResult }) {
         .btn-remove-month { background: #fff0ed; border: none; border-radius: 3px; padding: 4px 8px; cursor: pointer; color: #a44231; font-size: 10px; }
         .btn-add-month { background: #e8f5ed; border: 1px solid #63a17c; border-radius: 3px; padding: 4px 10px; cursor: pointer; color: #28714e; font-size: 10px; margin-top: 4px; }
         .btn-add-month:hover { background: #d0e8d8; }
+        @media (max-width: 1000px) { .fee-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+        @media (max-width: 720px) { .payment-metrics, .fee-grid { grid-template-columns: 1fr; }.payment-form-heading, .fee-selection-heading { flex-direction: column; gap: 8px; }.payment-search { width: 100%; }.payment-history-panel .table-title { align-items: stretch; } }
       `}</style>
     </section>
   );
