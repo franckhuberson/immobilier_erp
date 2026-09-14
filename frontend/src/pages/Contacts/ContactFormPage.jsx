@@ -260,12 +260,7 @@ export default function ContactFormPage({ kind, onResult, onNavigate, autoOpen =
 
   return (
     <section>
-      <div className="section-head">
-        <div>
-          <p className="eyebrow">RÉFÉRENTIEL</p>
-          <h2>{title}</h2>
-          <p className="muted">Ajoutez une pièce d'identité à la fiche.</p>
-        </div>
+      <div className="section-actions page-tools">
         <button className="primary" onClick={() => setOpen(!open)}>
           {open ? 'Fermer' : 'Ajouter'}
         </button>

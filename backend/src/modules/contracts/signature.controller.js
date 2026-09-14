@@ -35,6 +35,7 @@ async function getSigningContext(token) {
 export async function getSigningRequest(req, res) {
   try {
     const { payload, document, contract } = await getSigningContext(req.params.token);
+    const { contractText } = await contractService.generateContract(contract.id);
     const expectedStage = payload.role === 'client' ? 'client_pending' : 'director_pending';
     if (document.signature_stage !== expectedStage) throw new Error('Cette étape de signature est déjà terminée ou indisponible');
     return successResponse(res, {
@@ -42,7 +43,8 @@ export async function getSigningRequest(req, res) {
       stage: document.signature_stage,
       reference: contract.reference,
       contractType: contract.contract_type,
-      signerName: payload.role === 'client' ? personName(getPerson(contract)) : 'Direction SIGB'
+      signerName: payload.role === 'client' ? personName(getPerson(contract)) : 'Direction SIGB',
+      contractText
     });
   } catch (error) {
     return errorResponse(res, error.message || 'Lien de signature invalide', 400);
@@ -53,7 +55,8 @@ export async function sendContractToClient(req, res) {
   try {
     const contract = await contractService.getContractWithRelations(req.params.id);
     const recipient = getPerson(contract);
-    if (!recipient?.phone && !recipient?.email) throw new Error('Le contrat ne possède aucun contact destinataire');
+    if (!recipient) throw new Error('Aucun destinataire n’est associé à ce contrat');
+    if (!recipient.phone && !recipient.email) throw new Error('Le destinataire doit avoir un téléphone ou une adresse e-mail');
 
     const { contractText, fileName } = await contractService.generateContract(contract.id);
     const pdfBuffer = await generatePDF(contractText, fileName);
@@ -72,12 +75,18 @@ export async function sendContractToClient(req, res) {
     const token = signToken({ purpose: 'contract-signature', role: 'client', contractId: contract.id, documentId: document.id });
     const link = `${environment.publicFrontendUrl}/contract-sign/${token}`;
     const message = `Bonjour ${personName(recipient)}, votre contrat ${contract.reference} est prêt. Merci de le consulter et de le signer électroniquement ici : ${link}`;
-    const results = await Promise.allSettled([
-      recipient.phone ? sendWhatsApp({ to: recipient.phone, body: message, templateName: environment.whatsapp.contractSignatureTemplate, templateParameters: [personName(recipient), contract.reference, link] }) : Promise.resolve(null),
+    const [whatsappResult, emailResult] = await Promise.allSettled([
+      recipient.phone ? sendWhatsApp({ to: recipient.phone, body: message }) : Promise.resolve(null),
       recipient.email ? sendEmail({ to: recipient.email, subject: `Contrat ${contract.reference} à signer`, text: message, html: `<p>${message}</p>` }) : Promise.resolve(null)
     ]);
     await prisma.contracts.update({ where: { id: contract.id }, data: { status: 'pending_signature', document_url: filePath } });
-    return successResponse(res, { documentId: document.id, stage: 'client_pending', signingLink: link, notifications: results.map((result) => result.status) }, 201);
+    return successResponse(res, {
+      documentId: document.id,
+      stage: 'client_pending',
+      signingLink: link,
+      whatsappLink: whatsappResult.status === 'fulfilled' ? whatsappResult.value?.link : null,
+      notifications: { whatsapp: whatsappResult.status, email: emailResult.status }
+    }, 201);
   } catch (error) {
     console.error('[sendContractToClient] Error:', error.code || error.message);
     return errorResponse(res, error.message || 'Envoi du contrat au client impossible', 400);
@@ -94,7 +103,18 @@ export async function signContract(req, res) {
     if (payload.role === 'client') {
       if (document.signature_stage !== 'client_pending') throw new Error('Signature client déjà enregistrée');
       const director = await prisma.users.findFirst({ where: { role: { in: ['direction', 'directeur', 'administrateur'] }, is_active: true }, select: { id: true, email: true, phone: true } });
-      const updated = await prisma.documents.update({ where: { id: document.id }, data: { client_signature: signatureImage, client_signed_at: new Date(), signature_stage: 'director_pending' } });
+      const signedAt = new Date();
+      const updated = await prisma.$transaction(async (transaction) => {
+        const updatedDocument = await transaction.documents.update({
+          where: { id: document.id },
+          data: { client_signature: signatureImage, client_signed_at: signedAt, signature_stage: 'director_pending' }
+        });
+        await transaction.contracts.update({
+          where: { id: contract.id },
+          data: { status: 'pending_signature', updated_at: signedAt }
+        });
+        return updatedDocument;
+      });
       const pdfBuffer = await generatePDF(contractText, fileName, { client: signatureImage });
       const filePath = await savePDF(pdfBuffer, fileName, `contracts/${contract.id}`);
       await prisma.documents.update({ where: { id: updated.id }, data: { document_url: filePath } });
@@ -104,7 +124,7 @@ export async function signContract(req, res) {
         const message = `Le client a signé le contrat ${contract.reference}. Merci de vérifier et signer la version numérique ici : ${link}`;
         await Promise.allSettled([
           director.email ? sendEmail({ to: director.email, subject: `Contrat ${contract.reference} signé par le client`, text: message, html: `<p>${message}</p>`, recipientId: director.id }) : Promise.resolve(null),
-          director.phone ? sendWhatsApp({ to: director.phone, body: message, recipientId: director.id, templateName: environment.whatsapp.directorSignatureTemplate, templateParameters: [contract.reference, link] }) : Promise.resolve(null)
+          director.phone ? sendWhatsApp({ to: director.phone, body: message, recipientId: director.id }) : Promise.resolve(null)
         ]);
       }
       return successResponse(res, { stage: 'director_pending', message: 'Signature client enregistrée. Le contrat est transmis à la direction.' });
@@ -113,8 +133,17 @@ export async function signContract(req, res) {
     if (document.signature_stage !== 'director_pending' || !document.client_signature) throw new Error('Le contrat doit d’abord être signé par le client');
     const pdfBuffer = await generatePDF(contractText, fileName, { client: document.client_signature, director: signatureImage });
     const filePath = await savePDF(pdfBuffer, fileName, `contracts/${contract.id}`);
-    await prisma.documents.update({ where: { id: document.id }, data: { document_url: filePath, director_signature: signatureImage, director_signed_at: new Date(), signature_stage: 'completed', is_signed: true, signed_at: new Date() } });
-    await prisma.contracts.update({ where: { id: contract.id }, data: { document_url: filePath, status: 'signed', signed_at: new Date() } });
+    const signedAt = new Date();
+    await prisma.$transaction([
+      prisma.documents.update({
+        where: { id: document.id },
+        data: { document_url: filePath, director_signature: signatureImage, director_signed_at: signedAt, signature_stage: 'completed', is_signed: true, signed_at: signedAt }
+      }),
+      prisma.contracts.update({
+        where: { id: contract.id },
+        data: { document_url: filePath, status: 'signed', signed_at: signedAt, updated_at: signedAt }
+      })
+    ]);
     return successResponse(res, { stage: 'completed', fileUrl: filePath, message: 'Le contrat est signé par le client et la direction.' });
   } catch (error) {
     return errorResponse(res, error.message || 'Signature impossible', 400);

@@ -1,7 +1,6 @@
 ﻿import contractService from './contract.service.js';
 import { successResponse, errorResponse } from '../../utils/response.js';
 import { generatePDF } from '../../utils/pdfGenerator.js';
-import path from 'node:path';
 
 export async function getAllContracts(req, res) {
   try {
@@ -61,19 +60,72 @@ export async function deleteContract(req, res) {
   }
 }
 
+/**
+ * ✅ Télécharge le contrat en PDF avec signatures
+ * 
+ * Distingue correctement :
+ * - Signature du CLIENT (blocs "LE BAILLEUR", "LE PRENEUR", "LE MANDANT", etc.)
+ * - Signature du DIRECTEUR (blocs "LE MANDATAIRE", "SIGB", etc.)
+ */
 export async function downloadContract(req, res) {
   try {
+    console.log('📥 [downloadContract] Génération PDF pour contrat:', req.params.id);
+
     const contract = await contractService.getContractWithRelations(req.params.id);
-    if (contract.document_url) {
-      const relativePath = contract.document_url.replace(/^\/?uploads[\\/]/, '');
-      return res.sendFile(path.resolve('uploads', relativePath));
-    }
     const { contractText, fileName } = await contractService.generateContract(req.params.id);
-    const pdfBuffer = await generatePDF(contractText, fileName, req.body?.signatureImage || null);
+
+    // ✅ Récupérer le document signé en BDD (s'il existe)
+    const signedDocument = (contract.documents || []).find(
+      (document) => document.is_signed || document.client_signature || document.director_signature
+    );
+
+    let signatureImage = null;
+
+    // ✅ PRIORITÉ 1 : Signatures déjà enregistrées en BDD
+    if (signedDocument) {
+      signatureImage = {
+        client: signedDocument.client_signature || null,
+        director: signedDocument.director_signature || null
+      };
+      console.log('🖊️ [downloadContract] Signatures depuis BDD:', {
+        client: signatureImage.client ? '✅' : '❌',
+        director: signatureImage.director ? '✅' : '❌'
+      });
+    }
+    // ✅ PRIORITÉ 2 : Signature envoyée dans le body
+    else if (req.body?.signatureImage) {
+      const sig = req.body.signatureImage;
+
+      // Cas 1 : objet { client, director }
+      if (typeof sig === 'object' && !Array.isArray(sig)) {
+        signatureImage = {
+          client: sig.client || null,
+          director: sig.director || null
+        };
+      }
+      // Cas 2 : string unique = signature du client UNIQUEMENT
+      else if (typeof sig === 'string') {
+        signatureImage = {
+          client: sig,
+          director: null  // ✅ Le directeur n'a PAS signé
+        };
+      }
+
+      console.log('🖊️ [downloadContract] Signatures depuis body:', {
+        client: signatureImage?.client ? '✅' : '❌',
+        director: signatureImage?.director ? '✅' : '❌'
+      });
+    } else {
+      console.log('🖊️ [downloadContract] Aucune signature fournie');
+    }
+
+    const pdfBuffer = await generatePDF(contractText, fileName, signatureImage);
+
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
     return res.send(pdfBuffer);
   } catch (error) {
+    console.error('[downloadContract] Error:', error);
     return errorResponse(res, error.message || 'Impossible de générer le contrat', 400);
   }
 }

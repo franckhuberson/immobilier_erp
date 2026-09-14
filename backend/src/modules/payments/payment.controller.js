@@ -1,6 +1,7 @@
 import { successResponse, errorResponse } from '../../utils/response.js';
 import paymentService from './payment.service.js';
-import { listRentSchedules, processRentSchedules } from './rentSchedule.service.js';
+import { listRentSchedules, processRentSchedules, getRentDashboard } from './rentSchedule.service.js';
+import { generatePDF } from '../../utils/pdfGenerator.js';
 
 // ✅ Récupérer tous les paiements
 export async function getPayments(req, res, next) {
@@ -176,5 +177,30 @@ export async function runRentScheduleProcessing(_req, res, next) {
     return successResponse(res, await processRentSchedules());
   } catch (error) {
     return errorResponse(res, error.message, 500);
+  }
+}
+
+export async function getRentDashboardData(req, res, next) {
+  try {
+    return successResponse(res, await getRentDashboard({ contractId: req.query.contractId, status: req.query.status }));
+  } catch (error) {
+    return errorResponse(res, error.message, 500);
+  }
+}
+
+export async function downloadPaymentReceipt(req, res, next) {
+  try {
+    const payment = await paymentService.getPaymentById(req.params.id);
+    const person = payment.tenants || payment.clients || payment.owners;
+    const personName = `${person?.first_name || ''} ${person?.last_name || ''}`.trim() || 'Non renseigné';
+    const period = payment.period_month && payment.period_year ? `${String(payment.period_month).padStart(2, '0')}/${payment.period_year}` : '—';
+    const text = `REÇU D'ENCAISSEMENT SIGB-CI\n\nNuméro : ${payment.receipt_number || payment.reference || payment.id}\nDate : ${new Date(payment.payment_date).toLocaleDateString('fr-FR')}\n\nClient / locataire : ${personName}\nTéléphone : ${person?.phone || '—'}\nAdresse : ${person?.address || '—'}\n\nNature : ${payment.payment_type || 'Paiement'}\nPériode : ${period}\nContrat : ${payment.contracts?.reference || '—'}\nBien : ${payment.properties?.reference || payment.properties?.address || '—'}\nMode de paiement : ${payment.payment_method || '—'}\nMontant encaissé : ${Number(payment.amount).toLocaleString('fr-FR')} F CFA\n\nNous vous remercions pour votre confiance.\nSIGB-CI`;
+    const fileName = `recu_${payment.receipt_number || payment.id}.pdf`;
+    const buffer = await generatePDF(text, fileName);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+    return res.send(buffer);
+  } catch (error) {
+    return errorResponse(res, error.message, 404);
   }
 }

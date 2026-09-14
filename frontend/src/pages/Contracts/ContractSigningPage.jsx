@@ -87,6 +87,13 @@ export default function ContractSigningPage({ token }) {
         {message && <p className="success public-signing-message">{message}</p>}
         {request && (
           <form onSubmit={submit}>
+            <section className="public-contract-text" aria-label="Texte intégral du contrat">
+              <div className="public-contract-text-head">
+                <h2>Contrat à signer</h2>
+                <span>{request.contractType}</span>
+              </div>
+              <pre>{request.contractText}</pre>
+            </section>
             <label className="public-signing-label">Signature manuscrite</label>
             <canvas ref={canvasRef} className="public-signing-pad" onPointerDown={startDrawing} onPointerMove={draw} onPointerUp={stopDrawing} onPointerCancel={stopDrawing} />
             <div className="public-signing-actions">

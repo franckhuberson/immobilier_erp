@@ -6,7 +6,7 @@ export const authStore = {
   // ✅ Gestion du token
   getToken: () => {
     try {
-      return localStorage.getItem(TOKEN_KEY);
+      return sessionStorage.getItem(TOKEN_KEY);
     } catch (error) {
       console.error('❌ [authStore] Erreur lecture token:', error);
       return null;
@@ -19,7 +19,7 @@ export const authStore = {
         console.warn('⚠️ [authStore] Tentative de stocker un token vide');
         return false;
       }
-      localStorage.setItem(TOKEN_KEY, token);
+      sessionStorage.setItem(TOKEN_KEY, token);
       return true;
     } catch (error) {
       console.error('❌ [authStore] Erreur stockage token:', error);
@@ -141,7 +141,7 @@ export const authStore = {
   // ✅ Nettoyage complet
   clear: () => {
     try {
-      localStorage.removeItem(TOKEN_KEY);
+      sessionStorage.removeItem(TOKEN_KEY);
       localStorage.removeItem(USER_KEY);
       localStorage.removeItem(SESSION_KEY);
       console.log('[authStore] Session nettoyée');
@@ -155,7 +155,7 @@ export const authStore = {
   // ✅ Nettoyage partiel (garder l'utilisateur)
   clearToken: () => {
     try {
-      localStorage.removeItem(TOKEN_KEY);
+      sessionStorage.removeItem(TOKEN_KEY);
       localStorage.removeItem(SESSION_KEY);
       console.log('[authStore] Token supprimé');
       return true;

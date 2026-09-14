@@ -105,13 +105,7 @@ export default function TenantPage({ onResult, onNavigate }) {
 
   return (
     <section>
-      <div className="section-head">
-        <div>
-          <p className="eyebrow">GESTION LOCATIVE</p>
-          <h2>Locataires</h2>
-          <p className="muted">Les clients liés à un bien en location apparaissent ici automatiquement.</p>
-        </div>
-        <div className="section-actions">
+      <div className="section-actions page-tools">
           <select 
             className="status-filter" 
             value={filter} 
@@ -121,7 +115,6 @@ export default function TenantPage({ onResult, onNavigate }) {
             <option value="actif">Actifs</option>
             <option value="inactif">Inactifs</option>
           </select>
-        </div>
       </div>
 
       <div className="table-panel">

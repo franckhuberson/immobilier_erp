@@ -16,6 +16,41 @@ const demandStatuses = [
   ['annulee', 'Annulé']
 ];
 
+// Correspondance champ backend -> clé attendue par l'API de mise à jour du client
+const FIELD_TO_FORM_KEY = {
+  phone: 'phone',
+  email: 'email',
+  address: 'address',
+  profession: 'profession',
+  id_document_type: 'documentType',
+  id_card_number: 'documentNumber',
+  birth_date: 'birthDate',
+  birth_place: 'birthPlace',
+  nationality: 'nationality'
+};
+
+const FIELD_INPUT_TYPE = {
+  birth_date: 'date',
+  email: 'email'
+};
+
+// Regroupe first_name/last_name manquants en un seul champ "Nom complet"
+function collapseMissingFields(rawFields) {
+  const collapsed = [];
+  let nameAdded = false;
+  for (const item of rawFields) {
+    if (item.field === 'first_name' || item.field === 'last_name') {
+      if (!nameAdded) {
+        collapsed.push({ field: 'fullName', label: 'Nom complet' });
+        nameAdded = true;
+      }
+    } else {
+      collapsed.push(item);
+    }
+  }
+  return collapsed;
+}
+
 export default function DemandFormPage({ onResult }) {
   const [clients, setClients] = useState([]);
   const [properties, setProperties] = useState([]);
@@ -35,6 +70,8 @@ export default function DemandFormPage({ onResult }) {
   const [saving, setSaving] = useState(false);
   const [linkSaving, setLinkSaving] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [missingFieldsInfo, setMissingFieldsInfo] = useState(null);
+  const [completingProfile, setCompletingProfile] = useState(false);
 
   async function load() {
     try {
@@ -137,28 +174,73 @@ export default function DemandFormPage({ onResult }) {
     if (!demand?.clients?.id || !propertyId || !compositionId || quantity < 1) {
       return onResult('Sélectionnez une demande, un bien, une composition et une quantité');
     }
-    
+    await performLink(demand.clients.id);
+  }
+
+  async function performLink(clientId) {
     setLinkSaving(true); 
     try { 
       // ✅ CORRECTION : URL sans "/link" à la fin
-      await api.post(`/clients/${demand.clients.id}/properties`, { 
+      await api.post(`/clients/${clientId}/properties`, { 
         propertyId, 
         compositionId, 
         quantity, 
-        demandId: demand.id 
+        demandId: selectedDemand 
       }); 
       setSelectedDemand(''); 
       setPropertyId(''); 
       setCompositionId(''); 
       setQuantity(1); 
+      setMissingFieldsInfo(null);
       onResult(`${quantity} unité(s) prise(s) et dossier créé`, 'success'); 
       await load(); 
     } catch (error) { 
-      console.error('❌ [DemandForm] Erreur liaison:', error);
-      onResult(error.response?.data?.error || 'Mise en relation impossible'); 
+      const data = error.response?.data;
+      if (data?.missingFields?.length) {
+        // Le profil client est incomplet : proposer de compléter les infos manquantes
+        const collapsed = collapseMissingFields(data.missingFields);
+        setMissingFieldsInfo({
+          clientId: data.clientId || clientId,
+          fields: collapsed,
+          values: Object.fromEntries(collapsed.map(({ field }) => [field, '']))
+        });
+        onResult(data.error || 'Le profil du client est incomplet', 'error');
+      } else {
+        console.error('❌ [DemandForm] Erreur liaison:', error);
+        onResult(data?.error || 'Mise en relation impossible'); 
+      }
     } finally { 
       setLinkSaving(false); 
     } 
+  }
+
+  function updateMissingFieldValue(field, value) {
+    setMissingFieldsInfo((prev) => prev ? { ...prev, values: { ...prev.values, [field]: value } } : prev);
+  }
+
+  async function submitMissingFields(event) {
+    event.preventDefault();
+    if (!missingFieldsInfo) return;
+    setCompletingProfile(true);
+    try {
+      const payload = new FormData();
+      for (const { field } of missingFieldsInfo.fields) {
+        const key = field === 'fullName' ? 'fullName' : (FIELD_TO_FORM_KEY[field] || field);
+        payload.append(key, missingFieldsInfo.values[field] || '');
+      }
+      await api.put(`/clients/${missingFieldsInfo.clientId}`, payload, {
+        headers: { 'Content-Type': 'multipart/form-data' }
+      });
+      onResult('Informations du client complétées', 'success');
+      const clientId = missingFieldsInfo.clientId;
+      setMissingFieldsInfo(null);
+      await performLink(clientId);
+    } catch (error) {
+      console.error('❌ [DemandForm] Erreur complétion client:', error);
+      onResult(error.response?.data?.error || 'Impossible de mettre à jour le client', 'error');
+    } finally {
+      setCompletingProfile(false);
+    }
   }
 
   const filteredDemands = (demands || []).filter((demand) => 
@@ -184,14 +266,6 @@ export default function DemandFormPage({ onResult }) {
 
   return (
     <section>
-      <div className="section-head">
-        <div>
-          <p className="eyebrow">ACCUEIL CLIENT</p>
-          <h2>Demandes</h2>
-          <p className="muted">Enregistrez puis suivez les demandes présentées à l’agence.</p>
-        </div>
-      </div>
-      
       <form className="form-panel demand-form" onSubmit={submit}>
         <div className="form-grid">
           <label>
@@ -419,6 +493,95 @@ export default function DemandFormPage({ onResult }) {
           <Empty text="Aucune demande ne correspond aux filtres." />
         )}
       </div>
+
+      {missingFieldsInfo && (
+        <div className="modal-overlay">
+          <div className="modal-content missing-fields-modal">
+            <h3>Compléter le profil du client</h3>
+            <p className="muted">
+              Ces informations sont obligatoires avant de mettre le client en relation en tant que locataire.
+            </p>
+            <form onSubmit={submitMissingFields}>
+              {missingFieldsInfo.fields.map(({ field, label }) => (
+                <label key={field}>
+                  {label}
+                  <input
+                    required
+                    type={FIELD_INPUT_TYPE[field] || 'text'}
+                    value={missingFieldsInfo.values[field] || ''}
+                    onChange={(event) => updateMissingFieldValue(field, event.target.value)}
+                  />
+                </label>
+              ))}
+              <div className="modal-actions">
+                <button type="button" onClick={() => setMissingFieldsInfo(null)} disabled={completingProfile}>
+                  Annuler
+                </button>
+                <button className="primary" type="submit" disabled={completingProfile}>
+                  {completingProfile ? 'Enregistrement...' : 'Enregistrer et mettre en relation'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      <style>{`
+        .modal-overlay {
+          position: fixed;
+          top: 0;
+          left: 0;
+          right: 0;
+          bottom: 0;
+          background: rgba(0,0,0,0.5);
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          z-index: 1000;
+        }
+        .missing-fields-modal {
+          background: #fff;
+          border-radius: 8px;
+          width: 90%;
+          max-width: 480px;
+          max-height: 85vh;
+          overflow-y: auto;
+          padding: 22px;
+        }
+        .missing-fields-modal h3 { margin: 0 0 6px 0; }
+        .missing-fields-modal form { display: flex; flex-direction: column; gap: 12px; margin-top: 14px; }
+        .missing-fields-modal label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; color: #52656b; }
+        .missing-fields-modal input {
+          padding: 9px 11px;
+          border: 1px solid #d9d5ce;
+          border-radius: 5px;
+          font-size: 13px;
+          font-weight: 400;
+          background: #fbfaf8;
+        }
+        .missing-fields-modal .modal-actions {
+          display: flex;
+          justify-content: flex-end;
+          gap: 10px;
+          margin-top: 6px;
+        }
+        .missing-fields-modal .modal-actions button {
+          padding: 9px 18px;
+          border-radius: 6px;
+          font-size: 13px;
+          font-weight: 600;
+          cursor: pointer;
+          border: 1px solid #d9d5ce;
+          background: #f8f9fa;
+          color: #52656b;
+        }
+        .missing-fields-modal .modal-actions button.primary {
+          background: #173b56;
+          color: #fff;
+          border: none;
+        }
+        .missing-fields-modal .modal-actions button:disabled { opacity: 0.5; cursor: not-allowed; }
+      `}</style>
     </section>
   );
 }

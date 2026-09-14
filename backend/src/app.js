@@ -16,7 +16,6 @@ import signatureRoutes from './modules/contracts/signature.routes.js';
 import appointmentRoutes from './modules/appointments/appointment.routes.js';
 import paymentRoutes from './modules/payments/payment.routes.js';
 import accountingRoutes from './modules/accounting/accounting.routes.js';
-import payrollRoutes from './modules/payroll/payroll.routes.js';
 import documentRoutes from './modules/documents/document.routes.js';
 import notificationRoutes from './modules/notifications/notification.routes.js';
 import demandRoutes from './modules/demands/demand.routes.js';
@@ -24,12 +23,35 @@ import path from 'node:path';
 
 const app = express();
 app.disable('x-powered-by');
+app.set('trust proxy', 1);
 app.use(helmet({
-    crossOriginResourcePolicy: { policy: 'cross-origin' }
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
+    contentSecurityPolicy: {
+        directives: {
+            defaultSrc: ["'self'"],
+            baseUri: ["'self'"],
+            objectSrc: ["'none'"],
+            frameAncestors: ["'none'"],
+            scriptSrc: ["'self'"],
+            styleSrc: ["'self'", "'unsafe-inline'"],
+            imgSrc: ["'self'", 'data:', 'https:'],
+            connectSrc: ["'self'", environment.frontendUrl],
+            formAction: ["'self'"],
+            upgradeInsecureRequests: []
+        }
+    }
 }));
-app.use(cors({ origin: environment.frontendUrl, credentials: true }));
+app.use(cors({
+    origin: (origin, callback) => {
+        if (!origin || origin === environment.frontendUrl) return callback(null, true);
+        return callback(new Error('Origine non autorisee'));
+    },
+    credentials: true,
+    methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization']
+}));
 app.use(express.json({ limit: '1mb' }));
-app.use('/uploads', express.static(path.resolve('uploads'), { index: false, maxAge: '1d' }));
+app.use('/uploads', express.static(path.resolve('uploads'), { index: false, maxAge: 0, cacheControl: false }));
 app.use('/api', apiLimiter);
 
 app.get('/health', (_req, res) => res.json({ success: true, message: 'Immobilier ERP API OK' }));
@@ -49,7 +71,6 @@ app.use('/api/contracts', requireAuth, requireRole('direction', 'gestionnaire', 
 app.use('/api/appointments', requireAuth, requireRole('direction', 'gestionnaire', 'agent', 'secretaire'), appointmentRoutes);
 app.use('/api/payments', requireAuth, requireRole('direction', 'comptable'), paymentRoutes);
 app.use('/api/accounting', requireAuth, requireRole('direction', 'comptable'), accountingRoutes);
-app.use('/api/payroll', requireAuth, requireRole('direction', 'comptable', 'rh'), payrollRoutes);
 app.use('/api/documents', requireAuth, requireRole('direction', 'gestionnaire', 'agent', 'comptable'), documentRoutes);
 app.use('/api/notifications', requireAuth, requireRole('direction', 'comptable', 'gestionnaire'), notificationRoutes);
 

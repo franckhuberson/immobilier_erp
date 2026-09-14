@@ -145,3 +145,24 @@ export async function listRentSchedules(filters = {}) {
     orderBy: { due_date: 'asc' }
   });
 }
+
+export async function getRentDashboard(filters = {}) {
+  const schedules = await listRentSchedules(filters);
+  const totalDue = schedules.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+  const totalLateFees = schedules.reduce((sum, item) => sum + Number(item.late_fee || 0), 0);
+  const paid = schedules.filter((item) => item.is_paid);
+  const overdue = schedules.filter((item) => item.status === 'overdue');
+  const paidAmount = paid.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+  return {
+    totalSchedules: schedules.length,
+    paidSchedules: paid.length,
+    pendingSchedules: schedules.filter((item) => !item.is_paid && item.status !== 'overdue').length,
+    overdueSchedules: overdue.length,
+    totalDue,
+    paidAmount,
+    outstandingAmount: Math.max(totalDue - paidAmount, 0),
+    lateFees: totalLateFees,
+    collectionRate: totalDue ? Number(((paidAmount / totalDue) * 100).toFixed(2)) : 0,
+    schedules
+  };
+}

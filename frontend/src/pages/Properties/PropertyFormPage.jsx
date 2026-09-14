@@ -207,12 +207,7 @@ export default function PropertyFormPage({ onResult, onNavigate }) {
 
   return (
     <section>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
-        <div>
-          <p style={{ margin: 0, fontSize: '12px', color: '#899398' }}>RÉFÉRENTIEL</p>
-          <h2 style={{ margin: '5px 0' }}>Biens</h2>
-          <p style={{ margin: 0, color: '#899398' }}>Liste des biens enregistrés. Cliquez sur une ligne pour voir les détails.</p>
-        </div>
+      <div className="section-actions page-tools">
         <button 
           onClick={() => setOpen(!open)}
           style={{

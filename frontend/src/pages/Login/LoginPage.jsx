@@ -2,6 +2,36 @@ import { useState } from 'react';
 import api from '../../services/api.js';
 import { authStore } from '../../store/auth.js';
 
+/**
+ * ✅ FONCTION UTILITAIRE : Extrait le token et l'user de la réponse
+ * Gère TOUS les formats possibles
+ */
+function extractAuthData(responseData) {
+  if (!responseData) return { token: null, user: null };
+  
+  let token = null;
+  let user = null;
+  
+  // ✅ Chercher le token dans tous les emplacements possibles
+  token = 
+    responseData.token || 
+    responseData.access_token || 
+    responseData.accessToken ||
+    responseData.data?.token || 
+    responseData.data?.access_token ||
+    responseData.data?.accessToken ||
+    null;
+  
+  // ✅ Chercher l'user dans tous les emplacements possibles
+  user = 
+    responseData.user || 
+    responseData.data?.user || 
+    (responseData.data && responseData.data.id ? responseData.data : null) ||
+    null;
+  
+  return { token, user };
+}
+
 export default function LoginPage({ onLogin }) {
   const [form, setForm] = useState({ 
     email: 'admin@immobilier.local', 
@@ -17,94 +47,96 @@ export default function LoginPage({ onLogin }) {
     setLoading(true);
 
     try {
-      console.log('🔐 [Login] Tentative de connexion:', { email: form.email });
+      console.log('═══════════════════════════════════════');
+      console.log('🔐 [Login] DÉBUT DE LA CONNEXION');
+      console.log('═══════════════════════════════════════');
+      console.log('📧 Email:', form.email);
       
-      // ✅ Appel API - l'intercepteur gère déjà le token
+      // ✅ Appel API
       const response = await api.post('/auth/login', {
         email: form.email,
         password: form.password
       });
       
-      console.log('📦 [Login] Réponse complète:', response);
-      console.log('📦 [Login] Données:', response.data);
+      console.log('📦 [Login] Réponse brute:', response.data);
+      console.log('📦 [Login] Type de réponse:', typeof response.data);
       
-      // ✅ CORRECTION : Extraire les données de manière robuste
-      // L'intercepteur retourne maintenant la réponse Axios complète
-      const responseData = response.data;
-      
-      let token = null;
-      let user = null;
-      
-      // Structure 1 : { token, user }
-      if (responseData.token) {
-        token = responseData.token;
-        user = responseData.user || null;
-      }
-      // Structure 2 : { success: true, token, user }
-      else if (responseData.success === true && responseData.token) {
-        token = responseData.token;
-        user = responseData.user || null;
-      }
-      // Structure 3 : { success: true, data: { token, user } }
-      else if (responseData.success === true && responseData.data) {
-        token = responseData.data.token;
-        user = responseData.data.user || null;
-      }
-      // Structure 4 : { data: { token, user } }
-      else if (responseData.data && responseData.data.token) {
-        token = responseData.data.token;
-        user = responseData.data.user || null;
-      }
-      // Structure 5 : { access_token, user }
-      else if (responseData.access_token) {
-        token = responseData.access_token;
-        user = responseData.user || null;
-      }
+      // ✅ Extraire token et user avec la fonction robuste
+      const { token, user: userFromLogin } = extractAuthData(response.data);
       
       if (!token) {
-        console.error('❌ [Login] Token introuvable dans la réponse:', responseData);
         throw new Error('Format de réponse invalide : token manquant');
       }
       
-      console.log('✅ [Login] Token reçu avec succès');
-      
-      // ✅ CORRECTION : Utiliser authStore de manière cohérente
-      // Stocker le token avec la MÊME clé que dans api.js
+      // ✅ Stocker le token
       authStore.setToken(token);
-      localStorage.setItem('immobilier_erp_token', token);
       
-      // ✅ CORRECTION : Ne PAS définir manuellement le header
-      // L'intercepteur dans api.js le fera automatiquement
+      // ✅ Si pas d'user dans la réponse de login, faire /auth/me
+      let finalUser = userFromLogin;
       
-      // ✅ CORRECTION : Si user est null, créer un objet minimal
-      const userData = user || { 
-        email: form.email,
-        role: 'administrateur' // Valeur par défaut si non fournie
-      };
+      if (!finalUser || !finalUser.role) {
+        console.log('📡 [Login] User manquant ou sans rôle, appel /auth/me...');
+        
+        try {
+          const meResponse = await api.get('/auth/me');
+          console.log('📥 [Login] Réponse /auth/me:', meResponse.data);
+          
+          // ✅ Extraire correctement les données
+          finalUser = 
+            meResponse.data?.data || 
+            meResponse.data?.user || 
+            meResponse.data;
+          
+          console.log('✅ [Login] User récupéré via /auth/me:', finalUser);
+          console.log('🎭 [Login] Rôle:', finalUser?.role);
+        } catch (meError) {
+          console.error('❌ [Login] Erreur lors de /auth/me:', meError);
+          // Fallback minimal
+          finalUser = { 
+            email: form.email,
+            firstName: form.email,
+            lastName: '',
+            role: 'agent' // Rôle minimal par défaut
+          };
+        }
+      }
       
-      console.log('✅ [Login] Connexion réussie pour:', userData);
+      // ✅ Vérifier que le rôle est présent
+      if (!finalUser?.role) {
+        console.warn('⚠️ [Login] Attention : le rôle est vide dans la session !');
+      }
+      
+      console.log('✅ [Login] Utilisateur final:', {
+        email: finalUser?.email,
+        firstName: finalUser?.firstName,
+        lastName: finalUser?.lastName,
+        role: finalUser?.role
+      });
       
       // ✅ Appeler onLogin avec les données utilisateur
       if (onLogin) {
-        onLogin(userData);
+        onLogin(finalUser);
       }
       
-    } catch (requestError) {
-      // ✅ CORRECTION : Gestion détaillée des erreurs
-      console.error('❌ [Login] Erreur complète:', requestError);
+      console.log('═══════════════════════════════════════');
       
-      // Différencier les types d'erreurs
+    } catch (requestError) {
+      console.error('═══════════════════════════════════════');
+      console.error('❌ [Login] ERREUR');
+      console.error('═══════════════════════════════════════');
+      console.error('❌ Message:', requestError.message);
+      console.error('❌ Code:', requestError.code);
+      console.error('❌ Status:', requestError.response?.status);
+      console.error('❌ Données:', requestError.response?.data);
+      
       if (requestError.code === 'ERR_NETWORK') {
         setError('Impossible de contacter le serveur. Vérifiez que le backend est démarré sur le port 4000.');
-        console.error('❌ [Login] Erreur réseau - Backend inaccessible');
       } else if (requestError.response) {
-        // Le serveur a répondu avec une erreur
         const status = requestError.response.status;
-        const serverMessage = requestError.response.data?.message || 
-                             requestError.response.data?.error ||
-                             requestError.response.data?.msg;
-        
-        console.error(`❌ [Login] Erreur serveur (${status}):`, serverMessage);
+        const serverMessage = 
+          requestError.response.data?.message || 
+          requestError.response.data?.error ||
+          requestError.response.data?.msg;
         
         switch (status) {
           case 400:

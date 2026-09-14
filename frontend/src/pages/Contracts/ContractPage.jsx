@@ -28,9 +28,20 @@ const contractTypes = [
 ];
 
 const statusOptions = [
+  ['draft', 'Rédigé'],
   ['active', 'Actif'],
+  ['pending_signature', 'En attente de signature'],
+  ['signed', 'Signé'],
   ['expired', 'Expiré'],
 ];
+
+function getContractStatusLabel(contract) {
+  const status = contract.status || 'draft';
+  const label = statusOptions.find(([value]) => value === status)?.[1] || 'Statut inconnu';
+  if (status !== 'signed') return label;
+  const isExpired = contract.end_date && new Date(contract.end_date) < new Date();
+  return isExpired ? 'Signé · Expiré' : 'Signé · Actif';
+}
 
 const requiredFields = {
   mandat_gestion: ['propertyId', 'ownerId', 'startDate'],
@@ -51,8 +62,6 @@ const initialForm = {
   clientId: '',
   totalAmount: '',
   commissionAmount: '',
-  agentId: '',
-  agentCommission: '',
   duration: '',
   paymentMethod: '',  
   repairThreshold: '',
@@ -80,6 +89,19 @@ const formatAmount = (amount) => {
 
 const formatDate = (date) => date ? new Intl.DateTimeFormat('fr-FR').format(new Date(date)) : '—';
 
+async function getApiErrorMessage(error, fallback) {
+  const responseData = error.response?.data;
+  if (responseData instanceof Blob) {
+    try {
+      const parsed = JSON.parse(await responseData.text());
+      return parsed.error || parsed.message || fallback;
+    } catch {
+      return fallback;
+    }
+  }
+  return responseData?.error || responseData?.message || fallback;
+}
+
 function generateContractReference(type) {
   const prefix = {
     mandat_gestion: 'MAND',
@@ -103,7 +125,6 @@ export default function ContractPage({ onResult }) {
   const [owners, setOwners] = useState([]);
   const [tenants, setTenants] = useState([]);
   const [clients, setClients] = useState([]);
-  const [agents, setAgents] = useState([]);
   const [form, setForm] = useState(initialForm);
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -122,13 +143,12 @@ export default function ContractPage({ onResult }) {
   async function load() {
     setLoading(true);
     try {
-      const [contractResponse, propertyResponse, ownerResponse, tenantResponse, clientResponse, agentResponse] = await Promise.all([
+      const [contractResponse, propertyResponse, ownerResponse, tenantResponse, clientResponse] = await Promise.all([
         api.get('/contracts'),
         api.get('/properties'),
         api.get('/owners'),
         api.get('/tenants'),
-        api.get('/clients'),
-        api.get('/users?role=agent')
+        api.get('/clients')
       ]);
       
       const normalizeArray = (response, key) => {
@@ -144,7 +164,6 @@ export default function ContractPage({ onResult }) {
       setOwners(normalizeArray(ownerResponse, 'owners'));
       setTenants(normalizeArray(tenantResponse, 'tenants'));
       setClients(normalizeArray(clientResponse, 'clients'));
-      setAgents(normalizeArray(agentResponse, 'users') || normalizeArray(agentResponse, 'agents'));
     } catch (error) {
       console.error('❌ Erreur:', error);
       onResult(error.response?.data?.error || error.message || 'Impossible de charger les données');
@@ -188,13 +207,6 @@ export default function ContractPage({ onResult }) {
     const propertyId = event.target.value;
     const property = (properties || []).find((item) => item.id === propertyId);
     setForm((prev) => ({ ...prev, propertyId, ownerId: property?.owner_id || '' }));
-  }
-
-  function handleCommissionChange(event) {
-    const value = event.target.value;
-    const commissionAmount = parseFloat(value) || 0;
-    const agentCommission = commissionAmount * 0.1;
-    setForm((prev) => ({ ...prev, commissionAmount: value, agentCommission: agentCommission.toFixed(2) }));
   }
 
   // ============================================================
@@ -318,26 +330,36 @@ export default function ContractPage({ onResult }) {
       URL.revokeObjectURL(url);
       onResult?.('Contrat original téléchargé', 'success');
     } catch (error) {
-      onResult?.(error.response?.data?.error || 'Téléchargement impossible');
+      onResult?.(await getApiErrorMessage(error, 'Téléchargement impossible'));
     }
   }
 
   async function sendContractToClient(contract) {
     try {
       const response = await api.post(`/contract-signatures/contracts/${contract.id}/send-client`);
-      onResult?.(response.data.data?.signingLink ? 'Contrat envoyé au client par e-mail et WhatsApp' : 'Contrat envoyé au client', 'success');
+      const result = response.data.data || response.data;
+      if (result.whatsappLink) window.open(result.whatsappLink, '_blank', 'noopener,noreferrer');
+      onResult?.(result.whatsappLink ? 'Lien préparé pour WhatsApp et e-mail' : 'Contrat envoyé au client', 'success');
     } catch (error) {
-      onResult?.(error.response?.data?.error || 'Envoi au client impossible');
+      onResult?.(await getApiErrorMessage(error, 'Envoi au client impossible'));
     }
   }
 
-  async function printFinalContract(contract) {
+  async function openContractPdf(contract, action) {
     try {
       const response = await api.get(`/contracts/${contract.id}/download`, { responseType: 'blob' });
       const url = URL.createObjectURL(new Blob([response.data], { type: 'application/pdf' }));
-      window.open(url, '_blank', 'width=1000,height=800');
+      const pdfWindow = window.open(url, '_blank', 'width=1000,height=800');
+      if (!pdfWindow) {
+        URL.revokeObjectURL(url);
+        onResult?.('La fenêtre a été bloquée par le navigateur');
+        return;
+      }
+      if (action === 'print') {
+        pdfWindow.addEventListener('load', () => pdfWindow.print(), { once: true });
+      }
     } catch (error) {
-      onResult?.(error.response?.data?.error || 'Impression impossible');
+      onResult?.(await getApiErrorMessage(error, 'Ouverture du contrat impossible'));
     }
   }
 
@@ -402,8 +424,7 @@ export default function ContractPage({ onResult }) {
         client_id: form.clientId || null,
         total_amount: parseFloat(form.totalAmount) || 0,
         commission_amount: parseFloat(form.commissionAmount) || 0,
-        agent_commission: parseFloat(form.agentCommission) || 0,
-        agent_id: form.agentId || null,
+        agent_commission: 0,
         notes: form.notes || null
       };
 
@@ -431,26 +452,22 @@ export default function ContractPage({ onResult }) {
 
   return (
     <section className="contracts-page">
-      <div className="section-head">
-        <div>
-          <p className="eyebrow">GESTION LOCATIVE</p>
-          <h2>Contrats</h2>
-          <p className="muted">Centralisez les baux, mandats et contrats de vente.</p>
-        </div>
-        <div className="section-actions">
-          <input type="text" placeholder="Rechercher..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="search-input" />
+      <div className="section-actions page-tools contract-toolbar">
+          <label className="contract-search">
+            <span>Rechercher</span>
+            <input type="search" placeholder="Référence, partie ou bien" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="search-input" />
+          </label>
           <select className="status-filter" value={filter} onChange={(e) => setFilter(e.target.value)}>
             <option value="all">Tous les statuts</option>
             {statusOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
-          <button className="primary" onClick={() => setOpen(!open)}>{open ? 'Fermer' : 'Nouveau contrat'}</button>
-        </div>
+          <button className="primary contract-new-button" onClick={() => setOpen(!open)}>{open ? 'Fermer' : 'Nouveau contrat'}</button>
       </div>
 
       <div className="contract-metrics">
-        <div><span>Contrats suivis</span><strong>{contracts.length}</strong></div>
-        <div><span>Actifs ou signés</span><strong>{activeCount}</strong></div>
-        <div><span>Montant engagé</span><strong>{formatAmount(totalAmount)}</strong></div>
+        <div className="contract-metric-total"><span>Contrats suivis</span><strong>{contracts.length}</strong><small>dans le registre</small></div>
+        <div className="contract-metric-active"><span>Actifs ou signés</span><strong>{activeCount}</strong><small>suivis actuellement</small></div>
+        <div className="contract-metric-amount"><span>Montant engagé</span><strong>{formatAmount(totalAmount)}</strong><small>valeur cumulée</small></div>
       </div>
 
       {open && (
@@ -471,12 +488,6 @@ export default function ContractPage({ onResult }) {
             <label>Statut
               <select name="status" value={form.status} onChange={updateForm}>
                 {statusOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-              </select>
-            </label>
-            <label>Agent
-              <select name="agentId" value={form.agentId} onChange={updateForm}>
-                <option value="">Sélectionner</option>
-                {(agents || []).map((agent) => <option key={agent.id} value={agent.id}>{displayName(agent)}</option>)}
               </select>
             </label>
           </div>
@@ -2318,29 +2329,27 @@ export default function ContractPage({ onResult }) {
             <table className="contracts-table">
               <thead>
                 <tr>
-                  <th>Référence</th><th>Type</th><th>Bien</th><th>Partie</th><th>Période</th><th>Montant</th><th>Statut</th><th>Actions</th>
+                  <th>Contrat</th><th>Bien</th><th>Partie concernée</th><th>Période</th><th>Montant</th><th>Statut</th><th aria-label="Actions">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {visibleContracts.map((contract) => (
                   <tr key={contract.id}>
-                    <td><strong>{contract.reference || contract.id}</strong></td>
-                    <td>{contractTypes.find(([v]) => v === contract.contract_type)?.[1] || contract.contract_type}</td>
-                    <td>{contract.properties?.reference || '—'}</td>
-                    <td>{contract.tenants ? displayName(contract.tenants) : contract.clients ? displayName(contract.clients) : displayName(contract.owners)}</td>
-                    <td>{formatDate(contract.start_date)} - {formatDate(contract.end_date)}</td>
-                    <td>{formatAmount(contract.total_amount)}</td>
-                    <td><span className={`contract-status ${contract.status || 'draft'}`}>{statusOptions.find(([v]) => v === contract.status)?.[1] || contract.status}</span></td>
+                    <td><div className="contract-primary-cell"><strong>{contract.reference || contract.id}</strong><small>{contractTypes.find(([v]) => v === contract.contract_type)?.[1] || contract.contract_type}</small></div></td>
+                    <td><span className="contract-property-ref">{contract.properties?.reference || 'Bien non renseigné'}</span><small className="contract-secondary-text">{contract.properties?.address || '—'}</small></td>
+                    <td><strong className="contract-party-name">{contract.tenants ? displayName(contract.tenants) : contract.clients ? displayName(contract.clients) : displayName(contract.owners)}</strong><small className="contract-secondary-text">{contract.tenants ? 'Locataire' : contract.clients ? 'Client' : 'Propriétaire'}</small></td>
+                    <td><span className="contract-period">{formatDate(contract.start_date)}</span><small className="contract-secondary-text">au {formatDate(contract.end_date)}</small></td>
+                    <td><strong className="contract-amount">{formatAmount(contract.total_amount)}</strong></td>
+                    <td><span className={`contract-status ${contract.status || 'draft'}`}>{getContractStatusLabel(contract)}</span></td>
                     <td>
-                      <div style={{ display: 'flex', gap: '4px' }}>
-                        <button className="btn-download" onClick={() => downloadUnsignedContract(contract)} title="Télécharger le contrat original non signé">
-                          Original PDF
+                      <div className="contract-row-actions">
+                        <button className="btn-preview" onClick={() => downloadUnsignedContract(contract)} title="Télécharger le contrat" aria-label={`Télécharger ${contract.reference || 'le contrat'}`}>
+                          Télécharger
                         </button>
-                        {contract.status === 'signed' ? (
-                          <button className="btn-print" onClick={() => printFinalContract(contract)} title="Imprimer la version signée">
-                            Imprimer final
-                          </button>
-                        ) : (
+                        <button className="btn-print" onClick={() => openContractPdf(contract, 'print')} title="Imprimer le contrat" aria-label={`Imprimer ${contract.reference || 'le contrat'}`}>
+                          Imprimer
+                        </button>
+                        {contract.status !== 'signed' && (
                           <button className="btn-send" onClick={() => sendContractToClient(contract)} title="Envoyer au client pour signature">
                             Envoyer au client
                           </button>
@@ -2380,7 +2389,41 @@ export default function ContractPage({ onResult }) {
 
       {/* STYLES */}
       <style>{`
-        .search-input { padding: 8px 12px; border: 1px solid #e5e1db; border-radius: 6px; font-size: 13px; }
+        .contract-toolbar { align-items: end; gap: 10px; margin-bottom: 20px; }
+        .contract-search { display: grid; gap: 5px; color: #59666b; font-size: 10px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+        .search-input { min-width: 270px; padding: 9px 12px; border: 1px solid #d9d5ce; border-radius: 5px; background: #fff; color: #17212b; font-size: 12px; outline: 0; }
+        .search-input:focus { border-color: #6a91a5; box-shadow: 0 0 0 3px #e2eef1; }
+        .contract-new-button { min-height: 42px; }
+        .contract-metric-total { border-top-color: #65879b !important; }
+        .contract-metric-active { border-top-color: #63a17c !important; }
+        .contract-metric-amount { border-top-color: #e27459 !important; }
+        .contract-metrics small { display: block; margin-top: 7px; color: #899398; font-size: 11px; }
+        .contract-list-panel { box-shadow: 0 8px 24px rgba(23, 59, 86, .05); }
+        .contract-list-head { background: #fffdfb; }
+        .contracts-table { min-width: 860px; }
+        .contracts-table th { position: sticky; top: 0; z-index: 1; background: #f7f5f1; color: #6f7d82; }
+        .contracts-table th, .contracts-table td { padding: 9px 7px; vertical-align: middle; }
+        .contracts-table td:first-child { min-width: 135px; }
+        .contracts-table td:nth-child(2) { min-width: 125px; max-width: 175px; white-space: normal; }
+        .contracts-table td:nth-child(3) { min-width: 125px; white-space: normal; }
+        .contracts-table td:nth-child(4) { min-width: 105px; }
+        .contract-primary-cell, .contract-primary-cell small, .contract-secondary-text { display: block; }
+        .contract-primary-cell strong { color: #173b56; font-size: 11px; }
+        .contract-primary-cell small { color: #78838a; font-size: 9px; margin-top: 2px; }
+        .contract-secondary-text { overflow: hidden; color: #899398; font-size: 9px; margin-top: 2px; max-width: 165px; text-overflow: ellipsis; white-space: nowrap; }
+        .contract-property-ref, .contract-party-name, .contract-period, .contract-amount { color: #445158; font-size: 11px; }
+        .contract-party-name { display: block; }
+        .contract-amount { color: #173b56; white-space: nowrap; }
+        .contract-period { display: block; white-space: nowrap; }
+        .contracts-table .contract-status { display: inline-flex; align-items: center; border-radius: 999px; font-size: 9px; font-weight: 700; padding: 5px 7px; white-space: nowrap; }
+        .contracts-table .contract-status::before { width: 5px; height: 5px; border-radius: 50%; content: ''; margin-right: 6px; background: currentColor; }
+        .contracts-table .contract-status.active { background: #e8f5ed; color: #28714e; }
+        .contracts-table .contract-status.signed { background: #e8f0f7; color: #285c6d; }
+        .contracts-table .contract-status.pending_signature { background: #fff4df; color: #9a681b; }
+        .contracts-table .contract-status.expired, .contracts-table .contract-status.draft { background: #f1efec; color: #78838a; }
+        .contracts-table tbody tr { transition: background .16s ease; }
+        .contracts-table tbody tr:hover { background: #fffaf6; }
+        .contract-row-actions { display: flex; flex-wrap: wrap; gap: 4px; min-width: 210px; }
         .quick-select-bar { display: flex; gap: 12px; margin-bottom: 20px; flex-wrap: wrap; }
         .quick-select-bar label { flex: 1; min-width: 150px; }
         .contract-document { background: #fff; border: 1px solid #e0e0e0; border-radius: 8px; padding: 25px; margin-bottom: 20px; font-family: 'Segoe UI', Arial, sans-serif; line-height: 1.7; max-height: 600px; overflow-y: auto; }
@@ -2394,9 +2437,11 @@ export default function ContractPage({ onResult }) {
         .inline-label select, .inline-label input { padding: 5px 8px; border: 1px solid #ccc; border-radius: 4px; font-size: 11px; }
         .btn-download { background: #e8f5ed; border: 1px solid #63a17c; border-radius: 4px; padding: 4px 8px; cursor: pointer; font-size: 10px; color: #28714e; white-space: nowrap; }
         .btn-download:hover { background: #d0e8d8; }
-        .btn-print { background: #f0f4f8; border: 1px solid #d0d8e0; border-radius: 4px; padding: 4px 8px; cursor: pointer; font-size: 10px; color: #285c6d; white-space: nowrap; }
+        .btn-print { background: #f0f4f8; border: 1px solid #d0d8e0; border-radius: 4px; padding: 3px 6px; cursor: pointer; font-size: 9px; color: #285c6d; white-space: nowrap; }
         .btn-print:hover { background: #e0e8f0; }
-        .btn-send { background: #edf4f5; border: 1px solid #c8dadd; border-radius: 4px; padding: 4px 8px; cursor: pointer; font-size: 10px; color: #285c6d; white-space: nowrap; }
+        .btn-preview { background: #edf4f5; border: 1px solid #c8dadd; border-radius: 4px; padding: 3px 6px; cursor: pointer; font-size: 9px; color: #285c6d; white-space: nowrap; }
+        .btn-preview:hover { background: #dcebee; }
+        .btn-send { background: #edf4f5; border: 1px solid #c8dadd; border-radius: 4px; padding: 3px 6px; cursor: pointer; font-size: 9px; color: #285c6d; white-space: nowrap; }
         .btn-send:hover { background: #dcebee; }
         .signature-overlay { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 18px; background: rgba(23, 59, 86, .42); }
         .signature-dialog { width: min(100%, 680px); max-height: calc(100vh - 36px); overflow: auto; background: #fff; border: 1px solid #e5e1db; border-radius: 8px; padding: 22px; box-shadow: 0 18px 50px rgba(23, 59, 86, .2); }
@@ -2407,6 +2452,10 @@ export default function ContractPage({ onResult }) {
         .signature-dialog-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 18px; }
         .signature-dialog-actions > div { display: flex; gap: 8px; }
         @media (max-width: 768px) {
+          .contract-toolbar { align-items: stretch; display: grid; grid-template-columns: 1fr; }
+          .contract-search, .search-input, .contract-new-button { width: 100%; min-width: 0; }
+          .contract-row-actions { min-width: 0; }
+          .contracts-table { min-width: 820px; }
           .quick-select-bar { flex-direction: column; }
           .inline-fields { flex-direction: column; }
           .contract-document { padding: 15px; }

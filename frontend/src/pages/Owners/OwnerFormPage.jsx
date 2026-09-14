@@ -257,13 +257,7 @@ export default function PropertyFormPage({ onResult, onNavigate }) {
 
   return (
     <section>
-      <div className="section-head">
-        <div>
-          <p className="eyebrow">RÉFÉRENTIEL</p>
-          <h2>Biens immobiliers</h2>
-          <p className="muted">Gérez votre parc immobilier</p>
-        </div>
-        <div className="section-actions">
+      <div className="section-actions page-tools">
           <input
             type="text"
             placeholder="Rechercher..."
@@ -285,7 +279,6 @@ export default function PropertyFormPage({ onResult, onNavigate }) {
             {open ? 'Fermer' : 'Ajouter'}
           </button>
         </div>
-      </div>
 
       {open && (
         <form className="form-panel property-form" onSubmit={submit}>

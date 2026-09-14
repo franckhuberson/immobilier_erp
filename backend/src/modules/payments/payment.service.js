@@ -179,6 +179,21 @@ export async function listPayments() {
   }
 }
 
+export async function getPaymentById(id) {
+  const payment = await prisma.payments.findUnique({
+    where: { id: String(id) },
+    include: {
+      tenants: { select: { first_name: true, last_name: true, phone: true, email: true, address: true } },
+      clients: { select: { first_name: true, last_name: true, phone: true, email: true, address: true } },
+      owners: { select: { first_name: true, last_name: true, phone: true, email: true, address: true } },
+      contracts: { select: { reference: true, contract_type: true } },
+      properties: { select: { reference: true, address: true } }
+    }
+  });
+  if (!payment) throw new Error('Paiement introuvable');
+  return payment;
+}
+
 // ============================================================
 // 4. CREER UN PAIEMENT MANUEL
 // ============================================================
@@ -431,6 +446,7 @@ export async function getPaymentStats() {
 
 export default {
   listPayments,
+  getPaymentById,
   createManualPayment,
   createRentPayment,
   createOwnerReversal,

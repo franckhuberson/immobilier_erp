@@ -29,6 +29,19 @@ model accounting_entries {
   @@index([source_type, source_id], map: "idx_accounting_source")
 }
 
+model accounting_closures {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  period_month Int
+  period_year  Int
+  closed_at    DateTime  @default(now()) @db.Timestamp(6)
+  closed_by    String?   @db.Uuid
+  notes        String?
+  users        users?    @relation(fields: [closed_by], references: [id], onUpdate: NoAction)
+
+  @@unique([period_year, period_month], map: "uq_accounting_closures_period")
+  @@index([closed_at], map: "idx_accounting_closures_closed_at")
+}
+
 model appointments {
   id                                   String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   client_id                            String?     @db.Uuid
@@ -249,8 +262,8 @@ model employees {
   number_of_children Int?       @default(0)
   cnps_number        String?    @db.VarChar(50)
   is_active          Boolean?   @default(true)
-  notes              String?
   created_by         String?    @db.Uuid
+  notes              String?
   created_at         DateTime?  @default(now()) @db.Timestamp(6)
   updated_at         DateTime?  @default(now()) @db.Timestamp(6)
   users              users?     @relation(fields: [created_by], references: [id], onUpdate: NoAction)
@@ -551,6 +564,7 @@ model users {
   updated_at                                  DateTime?            @default(now()) @db.Timestamp(6)
   avatar_url                                  String?
   accounting_entries                          accounting_entries[]
+  accounting_closures                         accounting_closures[]
   appointments_appointments_agent_idTousers   appointments[]       @relation("appointments_agent_idTousers")
   appointments_appointments_created_byTousers appointments[]       @relation("appointments_created_byTousers")
   audit_logs                                  audit_logs[]

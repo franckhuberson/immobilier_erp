@@ -62,6 +62,7 @@ export default function PaymentPage({ onResult }) {
   const [tenants, setTenants] = useState([]);
   const [owners, setOwners] = useState([]);
   const [contracts, setContracts] = useState([]);
+  const [rentDashboard, setRentDashboard] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [open, setOpen] = useState(false);
@@ -82,12 +83,13 @@ export default function PaymentPage({ onResult }) {
     try {
       console.log('🔄 [DEBUG] Chargement des données...');
       
-      const [payRes, cliRes, tenRes, ownRes, conRes] = await Promise.all([
+      const [payRes, cliRes, tenRes, ownRes, conRes, rentRes] = await Promise.all([
         api.get('/payments'),
         api.get('/clients'),
         api.get('/tenants'),
         api.get('/owners'),
-        api.get('/contracts')
+        api.get('/contracts'),
+        api.get('/payments/rent-dashboard')
       ]);
       
       console.log('📦 [DEBUG] Payments bruts:', JSON.stringify(payRes.data, null, 2));
@@ -123,6 +125,7 @@ export default function PaymentPage({ onResult }) {
       setTenants(norm(tenRes));
       setOwners(norm(ownRes));
       setContracts(contractsData);
+      setRentDashboard(rentRes.data?.data || rentRes.data || null);
     } catch (e) {
       console.error('❌ [DEBUG] Erreur load:', e);
     } finally {
@@ -348,7 +351,6 @@ export default function PaymentPage({ onResult }) {
           ${contractRow}
           ${periodRow}
           <div class="info-row"><span class="info-label">Mode :</span><span class="info-value">${methodLabel}</span></div>
-          <div class="info-row"><span class="info-label">Agent :</span><span class="info-value">${payment.recordedByName || '—'}</span></div>
         </div>
         <table>
           <thead><tr><th>Désignation</th><th style="text-align:right;">Montant</th></tr></thead>
@@ -362,19 +364,22 @@ export default function PaymentPage({ onResult }) {
     </body></html>`;
   }
 
-  function downloadReceiptPDF(payment) {
+  async function downloadReceiptPDF(payment) {
     const receiptNumber = payment.receipt_number || payment.receiptNumber || payment.reference || payment.id;
-    const htmlContent = generateReceiptHTML(payment);
-    const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `Recu_SIGB_${receiptNumber}.html`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-    onResult?.('Reçu téléchargé', 'success');
+    try {
+      const response = await api.get(`/payments/${payment.id}/receipt`, { responseType: 'blob' });
+      const url = URL.createObjectURL(new Blob([response.data], { type: 'application/pdf' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `Recu_SIGB_${receiptNumber}.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      onResult?.('Reçu PDF téléchargé', 'success');
+    } catch (error) {
+      onResult?.(error.response?.data?.error || 'Téléchargement du reçu impossible');
+    }
   }
 
   function printReceipt(payment) {
@@ -516,12 +521,7 @@ export default function PaymentPage({ onResult }) {
 
   return (
     <section>
-      <div className="section-head">
-        <div>
-          <p className="eyebrow">TRÉSORERIE</p>
-          <h2>Encaissements</h2>
-          <p className="muted">Enregistrez les paiements, suivez les reçus et consultez les opérations de trésorerie.</p>
-        </div>
+      <div className="section-actions page-tools">
         <button className="primary" onClick={() => setOpen(!open)}>
               {open ? 'Fermer' : 'Nouveau versement'}
         </button>
@@ -531,6 +531,8 @@ export default function PaymentPage({ onResult }) {
         <div className="payment-metric"><span>Total encaissé</span><strong>{money(totalCollected)}</strong><small>{payments.length} opération(s)</small></div>
         <div className="payment-metric payment-metric-current"><span>Ce mois</span><strong>{money(monthCollected)}</strong><small>Depuis le début du mois</small></div>
         <div className="payment-metric payment-metric-pending"><span>Saisie en cours</span><strong>{money(totalAmount)}</strong><small>{Object.keys(form.selectedFees).length} nature(s) sélectionnée(s)</small></div>
+        <div className="payment-metric"><span>Taux de recouvrement</span><strong>{rentDashboard?.collectionRate || 0}%</strong><small>{rentDashboard?.paidSchedules || 0} échéance(s) payée(s)</small></div>
+        <div className="payment-metric payment-metric-pending"><span>Impayés</span><strong>{rentDashboard?.overdueSchedules || 0}</strong><small>{money(rentDashboard?.outstandingAmount)}</small></div>
       </div>
 
       {open && (
@@ -682,7 +684,7 @@ export default function PaymentPage({ onResult }) {
       </div>
       
       <style>{`
-        .payment-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 0 0 18px; }
+        .payment-metrics { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; margin: 0 0 18px; }
         .payment-metric { background: #fff; border: 1px solid #e5e1db; border-top: 3px solid #65879b; border-radius: 7px; padding: 17px 18px; min-width: 0; }
         .payment-metric-current { border-top-color: #63a17c; }
         .payment-metric-pending { border-top-color: #e27459; }

@@ -8,13 +8,17 @@ if (isProduction && jwtSecret.length < 32) {
 if (!process.env.DATABASE_URL) {
   throw new Error('DATABASE_URL est obligatoire');
 }
+const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
+if (!isProduction && !/^https?:\/\/localhost(?::\d+)?$/.test(frontendUrl)) {
+  throw new Error('FRONTEND_URL doit pointer vers localhost en developpement');
+}
 
 export const environment = {
   nodeEnv: process.env.NODE_ENV || 'development',
   port: Number(process.env.PORT || 4000),
   jwtSecret: jwtSecret || 'development-only-secret-change-me',
-  frontendUrl: process.env.FRONTEND_URL || 'http://localhost:5173',
-  publicFrontendUrl: process.env.PUBLIC_FRONTEND_URL || process.env.FRONTEND_URL || 'http://localhost:5173',
+  frontendUrl,
+  publicFrontendUrl: process.env.PUBLIC_FRONTEND_URL || frontendUrl,
   publicApiUrl: process.env.PUBLIC_API_URL || 'http://localhost:4000',
   databaseUrl: process.env.DATABASE_URL || '',
   company: {
@@ -31,16 +35,7 @@ export const environment = {
     from: process.env.SMTP_FROM || process.env.COMPANY_EMAIL || ''
   },
   whatsapp: {
-    apiVersion: process.env.WHATSAPP_API_VERSION || 'v21.0',
-    phoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID || '',
-    accessToken: process.env.WHATSAPP_ACCESS_TOKEN || '',
-    businessName: process.env.WHATSAPP_BUSINESS_NAME || 'SIGB',
-    defaultCountryCode: process.env.WHATSAPP_DEFAULT_COUNTRY_CODE || '225',
-    language: process.env.WHATSAPP_TEMPLATE_LANGUAGE || 'fr',
-    welcomeTemplate: process.env.WHATSAPP_WELCOME_TEMPLATE || '',
-    demandTemplate: process.env.WHATSAPP_DEMAND_TEMPLATE || '',
-    contractSignatureTemplate: process.env.WHATSAPP_CONTRACT_SIGNATURE_TEMPLATE || '',
-    directorSignatureTemplate: process.env.WHATSAPP_DIRECTOR_SIGNATURE_TEMPLATE || ''
+    defaultCountryCode: process.env.WHATSAPP_DEFAULT_COUNTRY_CODE || '225'
   }
 };
 

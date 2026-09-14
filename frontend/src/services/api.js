@@ -14,18 +14,9 @@ const api = axios.create({
 api.interceptors.request.use(
   (config) => {
     // ✅ Utiliser la même clé que dans authStore
-    const token = localStorage.getItem(TOKEN_KEY);
+    const token = sessionStorage.getItem(TOKEN_KEY);
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
-    }
-    
-    // Log pour déboguer les requêtes
-    if (import.meta.env.DEV) {
-      console.log('🚀 [API] Requête:', {
-        méthode: config.method?.toUpperCase(),
-        url: `${config.baseURL}${config.url}`,
-        données: config.data || null
-      });
     }
     
     return config;
@@ -42,11 +33,6 @@ api.interceptors.response.use(
     // ✅ CORRECTION : Retourner la réponse complète Axios
     // Les composants utiliseront response.data pour accéder aux données
     if (import.meta.env.DEV) {
-      console.log('✅ [API] Réponse:', {
-        statut: response.status,
-        url: response.config.url,
-        données: response.data
-      });
     }
     
     return response;
@@ -63,7 +49,7 @@ api.interceptors.response.use(
     
     // Gestion des erreurs d'authentification
     if (error.response?.status === 401) {
-      localStorage.removeItem(TOKEN_KEY);
+      sessionStorage.removeItem(TOKEN_KEY);
       
       // Éviter les redirections en boucle
       if (!window.location.pathname.includes('/login')) {

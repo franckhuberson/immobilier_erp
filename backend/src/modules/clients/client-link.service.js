@@ -1,6 +1,37 @@
 import prisma from '../../config/database.js';
 import { uppercaseName } from '../../utils/text.js';
 
+// Champs obligatoires du profil client avant de pouvoir devenir locataire
+const TENANT_REQUIRED_FIELDS = [
+  { field: 'first_name', label: 'Prénom' },
+  { field: 'last_name', label: 'Nom' },
+  { field: 'phone', label: 'Téléphone' },
+  { field: 'email', label: 'Email' },
+  { field: 'address', label: 'Adresse' },
+  { field: 'profession', label: 'Profession' },
+  { field: 'id_document_type', label: 'Type de pièce d\'identité' },
+  { field: 'id_card_number', label: 'Numéro de pièce d\'identité' },
+  { field: 'birth_date', label: 'Date de naissance' },
+  { field: 'birth_place', label: 'Lieu de naissance' },
+  { field: 'nationality', label: 'Nationalité' }
+];
+
+function assertClientProfileComplete(client) {
+  const missing = TENANT_REQUIRED_FIELDS
+    .filter(({ field }) => client[field] === null || client[field] === undefined || client[field] === '');
+  if (missing.length > 0) {
+    throw Object.assign(
+      new Error(`Le profil du client est incomplet. Champs manquants : ${missing.map((item) => item.label).join(', ')}`),
+      {
+        statusCode: 400,
+        // Permet au frontend de proposer un formulaire pour compléter le profil
+        missingFields: missing.map(({ field, label }) => ({ field, label })),
+        clientId: client.id
+      }
+    );
+  }
+}
+
 export async function linkClientToProperty(clientId, propertyId, compositionId, quantity, createdBy, demandId) {
   return prisma.$transaction(async (transaction) => {
     const [client, property] = await Promise.all([
@@ -26,6 +57,7 @@ export async function linkClientToProperty(clientId, propertyId, compositionId, 
     let partyId;
 
     if (property.objective === 'loue') {
+      assertClientProfileComplete(client);
       const tenant = await transaction.tenants.create({ 
         data: { 
           first_name: firstName, 

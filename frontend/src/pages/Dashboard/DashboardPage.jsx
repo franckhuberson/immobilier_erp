@@ -172,17 +172,6 @@ export default function DashboardPage({ onError }) {
 
   return (
     <>
-      {/* En-tête */}
-      <section className="hero-row">
-        <div>
-          <p className="muted">ACTIVITÉ IMMOBILIÈRE</p>
-          <h2>Bonjour, voici votre activité.</h2>
-          <p style={{ color: '#78838a', marginTop: '8px' }}>
-            Aperçu complet de votre portefeuille immobilier au {new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}
-          </p>
-        </div>
-      </section>
-      
       {/* Métriques principales */}
       <section style={{ 
         display: 'grid', 

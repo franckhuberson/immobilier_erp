@@ -6,7 +6,7 @@ import LoginPage from './pages/Login/LoginPage.jsx';
 import DashboardPage from './pages/Dashboard/DashboardPage.jsx';
 import PropertyFormPage from './pages/Properties/PropertyFormPage.jsx';
 import PropertyDetailPage from './pages/Properties/PropertyDetailPage.jsx';
-import OwnerFormPage from './pages/Owners/OwnerFormPage.jsx';  // ✅ AJOUT IMPORT
+import OwnerFormPage from './pages/Owners/OwnerFormPage.jsx';
 import ContactFormPage from './pages/Contacts/ContactFormPage.jsx';
 import TenantPage from './pages/Tenants/TenantPage.jsx';
 import DemandFormPage from './pages/Demands/DemandFormPage.jsx';
@@ -39,6 +39,29 @@ const sections = [
 const backendOrigin = (import.meta.env.VITE_API_URL || 'http://localhost:4000/api').replace(/\/api\/?$/, '');
 const assetUrl = (value) => value ? `${backendOrigin}${value}` : '';
 
+/**
+ * ✅ FONCTION UTILITAIRE : Extrait les données de session
+ * Gère les 2 formats :
+ *   - { success: true, data: {...} }  → retourne { ... }
+ *   - { id, email, role, ... }        → retourne tel quel
+ */
+function extractSessionData(responseData) {
+  if (!responseData) return null;
+  
+  // Format 1 : { success: true, data: {...} }
+  if (responseData.data && typeof responseData.data === 'object') {
+    return responseData.data;
+  }
+  
+  // Format 2 : { user: {...} }
+  if (responseData.user && typeof responseData.user === 'object') {
+    return responseData.user;
+  }
+  
+  // Format 3 : directement l'objet
+  return responseData;
+}
+
 export default function App() {
   const [session, setSession] = useState(null);
   const [page, setPage] = useState('dashboard');
@@ -55,6 +78,8 @@ export default function App() {
     const checkSession = async () => {
       const token = authStore.getToken();
       
+      console.log('🔍 [App] Vérification de session - token:', token ? '✅ présent' : '❌ absent');
+      
       if (!token) {
         setIsLoading(false);
         return;
@@ -63,15 +88,24 @@ export default function App() {
       try {
         const response = await api.get('/auth/me');
         
+        console.log('📥 [App] Réponse /auth/me:', response.data);
+        
+        // ✅ CORRECTION : Extraire les données correctement
+        const sessionData = extractSessionData(response.data);
+        
+        console.log('✅ [App] Session extraite:', sessionData);
+        console.log('✅ [App] Rôle détecté:', sessionData?.role);
+        console.log('✅ [App] Email:', sessionData?.email);
+        
         if (isMounted) {
-          console.log('✅ [App] Session restaurée:', response.data);
-          setSession(response.data);
+          setSession(sessionData);
         }
       } catch (error) {
         console.error('❌ [App] Erreur de session:', error.message);
+        console.error('❌ [App] Détails:', error.response?.data);
         
         if (error.response?.status === 401) {
-          console.warn('⚠️ [App] Token invalide ou expiré');
+          console.warn('⚠️ [App] Token invalide ou expiré - nettoyage');
           authStore.clear();
         }
         
@@ -97,6 +131,21 @@ export default function App() {
   function notify(message, type = 'error') {
     setNotice({ message, type });
     window.setTimeout(() => setNotice(null), 4000);
+  }
+
+  /**
+   * ✅ FONCTION DE LOGIN CORRIGÉE
+   * Extrait correctement les données de session
+   */
+  function handleLogin(loginResponse) {
+    console.log('🔐 [App] Login reçu:', loginResponse);
+    
+    const sessionData = extractSessionData(loginResponse);
+    
+    console.log('✅ [App] Session de login:', sessionData);
+    console.log('✅ [App] Rôle:', sessionData?.role);
+    
+    setSession(sessionData);
   }
 
   if (isLoading) {
@@ -133,9 +182,11 @@ export default function App() {
     );
   }
 
-  if (!session) return <LoginPage onLogin={setSession} />;
+  if (!session) return <LoginPage onLogin={handleLogin} />;
 
-  const canUsers = ['administrateur', 'directeur', 'direction', 'comptable'].includes(String(session.role).toLowerCase());
+  // ✅ Sécuriser l'accès au rôle
+  const userRole = String(session?.role || '').toLowerCase();
+  const canUsers = ['administrateur', 'directeur', 'direction', 'comptable'].includes(userRole);
   const visibleSections = sections.filter(([key]) => key !== 'users' || canUsers);
 
   let content;
@@ -202,7 +253,16 @@ export default function App() {
         content = <UserPage session={session} onResult={notify} />;
         break;
       case 'settings':
-        content = <SettingsPage session={session} assetUrl={assetUrl} onResult={notify} onSessionChange={setSession} />;
+        content = <SettingsPage 
+          session={session} 
+          assetUrl={assetUrl} 
+          onResult={notify} 
+          onSessionChange={(newSession) => {
+            console.log('🔄 [App] Session mise à jour:', newSession);
+            const cleanSession = extractSessionData(newSession);
+            setSession(cleanSession);
+          }} 
+        />;
         break;
       default:
         content = <PlaceholderPage title={visibleSections.find(([key]) => key === page)?.[1] || 'Espace'} />;

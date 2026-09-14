@@ -152,14 +152,12 @@ function buildDemandMessage(name, demandType, description, createdAt, status) {
 	return `Bonjour ${name},\n\nNous avons bien reçu votre demande de type « ${demandType} ».\n\n📋 Résumé :\n   • Type : ${demandType}\n   • Détails : ${description}\n   • Date : ${formatDateTime(createdAt)}\n   • Statut : ${formatDemandStatus(status)}\n\nSIGB-CI vous accompagne pour la location, la vente, la gestion de biens, la construction et le suivi de vos projets immobiliers. Notre équipe reviendra vers vous prochainement.${companySignature()}`;
 }
 
-export async function sendWhatsApp({ to, body, recipientId = null, templateName = '', templateParameters = [] }) {
+export async function sendWhatsApp({ to, body, recipientId = null }) {
 	console.log('');
 	console.log('═══════════════════════════════════════');
 	console.log('📱 [sendWhatsApp] DÉBUT');
 	console.log('═══════════════════════════════════════');
 	console.log(`📱 [sendWhatsApp] Destinataire brut: "${to}"`);
-	console.log(`📱 [sendWhatsApp] Template: "${templateName}"`);
-	console.log(`📱 [sendWhatsApp] Paramètres template:`, templateParameters);
 	console.log(`📱 [sendWhatsApp] Corps du message (début): "${body?.substring(0, 80)}..."`);
 	
 	const phone = normalizePhone(to);
@@ -170,80 +168,13 @@ export async function sendWhatsApp({ to, body, recipientId = null, templateName 
 		throw new Error('Numéro WhatsApp absent ou invalide');
 	}
 	
-	// ✅ Mode manuel : si l'API Meta n'est pas configurée
-	console.log('📱 [sendWhatsApp] Vérification config Meta...');
-	console.log(`   - PHONE_NUMBER_ID: ${environment.whatsapp.phoneNumberId ? '✅ défini' : '❌ vide'}`);
-	console.log(`   - ACCESS_TOKEN: ${environment.whatsapp.accessToken ? '✅ défini' : '❌ vide'}`);
-	
-	if (!environment.whatsapp.phoneNumberId || !environment.whatsapp.accessToken) {
-		console.log('📱 [sendWhatsApp] ⚠️ MODE MANUEL activé (API Meta non configurée)');
-		
-		await prisma.notifications.create({
-			data: { channel: 'whatsapp', body, status: 'manual', error_message: 'API WhatsApp non configurée' }
-		});
-		
-		const link = `https://wa.me/${phone}?text=${encodeURIComponent(body)}`;
-		console.log('🔗 [sendWhatsApp] Lien généré:', link);
-		console.log(`📏 [sendWhatsApp] Longueur du lien: ${link.length}`);
-		console.log('✅ [sendWhatsApp] Retour du lien manuel');
-		console.log('═══════════════════════════════════════');
-		
-		return { manual: true, link };
-	}
-
-	console.log('📱 [sendWhatsApp] MODE API META activé');
-	
-	const notification = await prisma.notifications.create({
-		data: { recipient_id: recipientId, channel: 'whatsapp', body, status: 'pending' }
+	await prisma.notifications.create({
+		data: { recipient_id: recipientId, channel: 'whatsapp', body, status: 'manual' }
 	});
 
-	try {
-		const message = templateName ? {
-			messaging_product: 'whatsapp',
-			to: phone,
-			type: 'template',
-			template: {
-				name: templateName,
-				language: { code: environment.whatsapp.language },
-				components: [{ type: 'body', parameters: templateParameters.map((text) => ({ type: 'text', text: String(text) })) }]
-			}
-		} : {
-			messaging_product: 'whatsapp',
-			to: phone,
-			type: 'text',
-			text: { preview_url: false, body }
-		};
-		
-		console.log('📤 [sendWhatsApp] Envoi vers Meta API:', JSON.stringify(message, null, 2));
-		
-		const response = await fetch(`https://graph.facebook.com/${environment.whatsapp.apiVersion}/${environment.whatsapp.phoneNumberId}/messages`, {
-			method: 'POST',
-			headers: {
-				Authorization: `Bearer ${environment.whatsapp.accessToken}`,
-				'Content-Type': 'application/json'
-			},
-			body: JSON.stringify(message)
-		});
-		
-		console.log(`📥 [sendWhatsApp] Réponse Meta: ${response.status} ${response.statusText}`);
-		
-		if (!response.ok) {
-			const errorText = await response.text();
-			console.error(`❌ [sendWhatsApp] Erreur Meta API: ${response.status} - ${errorText}`);
-			throw new Error(`WhatsApp API ${response.status}: ${errorText}`);
-		}
-
-		console.log('✅ [sendWhatsApp] Message envoyé avec succès');
-		
-		return prisma.notifications.update({
-			where: { id: notification.id },
-			data: { status: 'sent', sent_at: new Date(), delivered_at: new Date() }
-		});
-	} catch (error) {
-		console.error('❌ [sendWhatsApp] ERREUR:', error.message);
-		await prisma.notifications.update({ where: { id: notification.id }, data: { status: 'failed', error_message: error.message } });
-		throw error;
-	}
+	const link = `https://wa.me/${phone}?text=${encodeURIComponent(body)}`;
+	console.log('🔗 [sendWhatsApp] Lien manuel généré:', link);
+	return { manual: true, link };
 }
 
 export async function notifyWelcome(person) {
