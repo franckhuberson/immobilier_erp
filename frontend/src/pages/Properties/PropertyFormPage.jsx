@@ -208,44 +208,25 @@ export default function PropertyFormPage({ onResult, onNavigate }) {
   return (
     <section>
       <div className="section-actions page-tools">
-        <button 
-          onClick={() => setOpen(!open)}
-          style={{
-            background: '#e27459',
-            color: '#fff',
-            border: 'none',
-            borderRadius: '6px',
-            padding: '10px 20px',
-            cursor: 'pointer',
-            fontSize: '14px',
-            fontWeight: '600'
-          }}
-        >
+        <button className="primary" onClick={() => setOpen(!open)}>
           {open ? 'Fermer' : 'Nouveau'}
         </button>
       </div>
 
       {open && (
-        <form 
-          onSubmit={submit}
-          style={{
-            background: '#fff',
-            border: '1px solid #e5e1db',
-            borderRadius: '7px',
-            padding: '20px',
-            marginBottom: '20px'
-          }}
-        >
-          <h3 style={{ marginTop: 0 }}>Ajouter un bien</h3>
+        <form onSubmit={submit} className="form-panel pf-form">
+          <div className="pf-form-heading">
+            <p className="eyebrow">NOUVEAU BIEN</p>
+            <h3>Ajouter un bien</h3>
+          </div>
           
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px', marginBottom: '14px' }}>
+          <div className="pf-grid-2">
             <div>
-              <label style={{ fontSize: '11px', fontWeight: '700', textTransform: 'uppercase', color: '#59666b' }}>Propriétaire *</label>
+              <label>Propriétaire *</label>
               <select
                 required
                 value={form.ownerId}
                 onChange={(e) => setForm({ ...form, ownerId: e.target.value })}
-                style={{ width: '100%', padding: '10px', border: '1px solid #d9d5ce', borderRadius: '5px', marginTop: '4px' }}
               >
                 <option value="">Sélectionner</option>
                 {owners.map((owner) => (
@@ -257,25 +238,23 @@ export default function PropertyFormPage({ onResult, onNavigate }) {
             </div>
 
             <div>
-              <label style={{ fontSize: '11px', fontWeight: '700', textTransform: 'uppercase', color: '#59666b' }}>Adresse / Quartier *</label>
+              <label>Adresse / Quartier *</label>
               <input
                 required
                 value={form.address}
                 onChange={(e) => setForm({ ...form, address: e.target.value })}
                 placeholder="Ex: Cocody"
-                style={{ width: '100%', padding: '10px', border: '1px solid #d9d5ce', borderRadius: '5px', marginTop: '4px' }}
               />
             </div>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '14px', marginBottom: '14px' }}>
+          <div className="pf-grid-3">
             <div>
-              <label style={{ fontSize: '11px', fontWeight: '700', textTransform: 'uppercase', color: '#59666b' }}>Type de bien *</label>
+              <label>Type de bien *</label>
               <select
                 required
                 value={form.propertyType}
                 onChange={handleTypeChange}
-                style={{ width: '100%', padding: '10px', border: '1px solid #d9d5ce', borderRadius: '5px', marginTop: '4px' }}
               >
                 <option value="appartement">Appartement</option>
                 <option value="villa">Villa</option>
@@ -287,24 +266,22 @@ export default function PropertyFormPage({ onResult, onNavigate }) {
             </div>
 
             <div>
-              <label style={{ fontSize: '11px', fontWeight: '700', textTransform: 'uppercase', color: '#59666b' }}>Superficie (m²)</label>
+              <label>Superficie (m²)</label>
               <input
                 type="number"
                 value={form.surface}
                 onChange={(e) => setForm({ ...form, surface: e.target.value })}
                 placeholder="Ex: 250"
                 min="0"
-                style={{ width: '100%', padding: '10px', border: '1px solid #d9d5ce', borderRadius: '5px', marginTop: '4px' }}
               />
             </div>
 
             <div>
-              <label style={{ fontSize: '11px', fontWeight: '700', textTransform: 'uppercase', color: '#59666b' }}>Objectif *</label>
+              <label>Objectif *</label>
               <select
                 required
                 value={form.objective}
                 onChange={(e) => setForm({ ...form, objective: e.target.value })}
-                style={{ width: '100%', padding: '10px', border: '1px solid #d9d5ce', borderRadius: '5px', marginTop: '4px' }}
               >
                 <option value="loue">À louer</option>
                 <option value="en_vente">À vendre</option>
@@ -313,33 +290,30 @@ export default function PropertyFormPage({ onResult, onNavigate }) {
             </div>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '14px', marginBottom: '14px' }}>
+          <div className="pf-grid-3">
             <div>
-              <label style={{ fontSize: '11px', fontWeight: '700', textTransform: 'uppercase', color: '#59666b' }}>Îlot</label>
+              <label>Îlot</label>
               <input
                 value={form.ilot}
                 onChange={(e) => setForm({ ...form, ilot: e.target.value })}
                 placeholder="Ex: 123"
-                style={{ width: '100%', padding: '10px', border: '1px solid #d9d5ce', borderRadius: '5px', marginTop: '4px' }}
               />
             </div>
 
             <div>
-              <label style={{ fontSize: '11px', fontWeight: '700', textTransform: 'uppercase', color: '#59666b' }}>Lot</label>
+              <label>Lot</label>
               <input
                 value={form.lot}
                 onChange={(e) => setForm({ ...form, lot: e.target.value })}
                 placeholder="Ex: 456"
-                style={{ width: '100%', padding: '10px', border: '1px solid #d9d5ce', borderRadius: '5px', marginTop: '4px' }}
               />
             </div>
 
             <div>
-              <label style={{ fontSize: '11px', fontWeight: '700', textTransform: 'uppercase', color: '#59666b' }}>Statut</label>
+              <label>Statut</label>
               <select
                 value={form.status}
                 onChange={(e) => setForm({ ...form, status: e.target.value })}
-                style={{ width: '100%', padding: '10px', border: '1px solid #d9d5ce', borderRadius: '5px', marginTop: '4px' }}
               >
                 <option value="disponible">Disponible</option>
                 <option value="non_disponible">Non disponible</option>
@@ -348,33 +322,22 @@ export default function PropertyFormPage({ onResult, onNavigate }) {
           </div>
 
           {/* ✅ COMPOSITIONS DYNAMIQUES SELON LE TYPE */}
-          <div style={{ marginBottom: '14px' }}>
-            <label style={{ fontSize: '11px', fontWeight: '700', textTransform: 'uppercase', color: '#59666b', display: 'block', marginBottom: '8px' }}>
-              Compositions pour {form.propertyType} * <span style={{ color: '#899398', fontWeight: '400' }}>(cochez)</span>
+          <div className="pf-block">
+            <label className="pf-block-label">
+              Compositions pour {form.propertyType} * <span className="pf-block-hint">(cochez)</span>
             </label>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
+            <div className="pf-composition-list">
               {availableCompositions.map((comp) => {
                 const selected = form.compositions.find((c) => c.type === comp.value);
                 return (
-                  <label 
+                  <label
                     key={comp.value}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '6px',
-                      padding: '8px 12px',
-                      border: selected ? '2px solid #e27459' : '1px solid #d9d5ce',
-                      borderRadius: '6px',
-                      cursor: 'pointer',
-                      background: selected ? '#fff5f2' : '#fff',
-                      fontSize: '13px'
-                    }}
+                    className={`pf-composition-option${selected ? ' selected' : ''}`}
                   >
                     <input
                       type="checkbox"
                       checked={!!selected}
                       onChange={() => toggleComposition(comp.value)}
-                      style={{ cursor: 'pointer' }}
                     />
                     {comp.label}
                   </label>
@@ -385,34 +348,30 @@ export default function PropertyFormPage({ onResult, onNavigate }) {
 
           {/* ✅ SI LOCATION : Quantité et prix pour chaque composition */}
           {isRental && form.compositions.length > 0 && (
-            <div style={{ marginBottom: '14px', background: '#f8f9fa', padding: '14px', borderRadius: '6px' }}>
-              <label style={{ fontSize: '11px', fontWeight: '700', textTransform: 'uppercase', color: '#59666b', display: 'block', marginBottom: '10px' }}>
-                Quantité et prix unitaire (location)
-              </label>
+            <div className="pf-block pf-block-shaded">
+              <label className="pf-block-label">Quantité et prix unitaire (location)</label>
               {form.compositions.map((comp) => {
                 const compLabel = availableCompositions.find((c) => c.value === comp.type)?.label || comp.type;
                 return (
-                  <div key={comp.type} style={{ display: 'grid', gridTemplateColumns: '1fr 100px 150px', gap: '10px', alignItems: 'center', marginBottom: '8px' }}>
-                    <span style={{ fontSize: '13px', fontWeight: '600' }}>{compLabel}</span>
+                  <div key={comp.type} className="pf-comp-row">
+                    <span className="pf-comp-name">{compLabel}</span>
                     <div>
-                      <label style={{ fontSize: '10px', color: '#899398', display: 'block' }}>Quantité</label>
+                      <label className="pf-comp-sublabel">Quantité</label>
                       <input
                         type="number"
                         min="1"
                         value={comp.quantity}
                         onChange={(e) => updateCompositionQuantity(comp.type, e.target.value)}
-                        style={{ width: '100%', padding: '6px 8px', border: '1px solid #d9d5ce', borderRadius: '4px', fontSize: '13px' }}
                       />
                     </div>
                     <div>
-                      <label style={{ fontSize: '10px', color: '#899398', display: 'block' }}>Prix unitaire (F CFA)</label>
+                      <label className="pf-comp-sublabel">Prix unitaire (F CFA)</label>
                       <input
                         type="number"
                         min="0"
                         value={comp.unitAmount}
                         onChange={(e) => updateCompositionPrice(comp.type, e.target.value)}
                         placeholder="Ex: 150000"
-                        style={{ width: '100%', padding: '6px 8px', border: '1px solid #d9d5ce', borderRadius: '4px', fontSize: '13px' }}
                       />
                     </div>
                   </div>
@@ -421,80 +380,51 @@ export default function PropertyFormPage({ onResult, onNavigate }) {
             </div>
           )}
 
-          <button 
-            type="submit" 
-            disabled={saving}
-            style={{
-              background: '#e27459',
-              color: '#fff',
-              border: 'none',
-              borderRadius: '6px',
-              padding: '10px 20px',
-              cursor: 'pointer',
-              fontSize: '14px',
-              fontWeight: '600'
-            }}
-          >
+          <button type="submit" disabled={saving} className="primary">
             {saving ? 'Enregistrement...' : 'Enregistrer'}
           </button>
         </form>
       )}
 
-      {/* ✅ TABLEAU AVEC NAVIGATION AU CLIC */}
-      <div>
-        <h3 style={{ marginBottom: '10px' }}>Registre des biens ({items.length})</h3>
+      <div className="table-panel">
+        <div className="table-title">
+          <div>
+            <h3>Registre des biens</h3>
+            <p className="table-caption">{items.length} bien(s) enregistré(s)</p>
+          </div>
+        </div>
         {items.length > 0 ? (
-          <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', background: '#fff', border: '1px solid #e5e1db', borderRadius: '7px' }}>
+          <div className="table-scroll">
+            <table>
               <thead>
-                <tr style={{ background: '#f8f9fa' }}>
-                  <th style={{ textAlign: 'left', padding: '12px 14px', borderBottom: '2px solid #e5e1db', fontSize: '10px', textTransform: 'uppercase', color: '#899398' }}>Référence</th>
-                  <th style={{ textAlign: 'left', padding: '12px 14px', borderBottom: '2px solid #e5e1db', fontSize: '10px', textTransform: 'uppercase', color: '#899398' }}>Adresse</th>
-                  <th style={{ textAlign: 'left', padding: '12px 14px', borderBottom: '2px solid #e5e1db', fontSize: '10px', textTransform: 'uppercase', color: '#899398' }}>Propriétaire</th>
-                  <th style={{ textAlign: 'left', padding: '12px 14px', borderBottom: '2px solid #e5e1db', fontSize: '10px', textTransform: 'uppercase', color: '#899398' }}>Objectif</th>
-                  <th style={{ textAlign: 'left', padding: '12px 14px', borderBottom: '2px solid #e5e1db', fontSize: '10px', textTransform: 'uppercase', color: '#899398' }}>Statut</th>
-                  <th style={{ textAlign: 'left', padding: '12px 14px', borderBottom: '2px solid #e5e1db', fontSize: '10px', textTransform: 'uppercase', color: '#899398' }}>Action</th>
+                <tr>
+                  <th>Référence</th>
+                  <th>Adresse</th>
+                  <th>Propriétaire</th>
+                  <th>Objectif</th>
+                  <th>Statut</th>
+                  <th>Action</th>
                 </tr>
               </thead>
               <tbody>
                 {items.map((item) => (
-                  <tr 
-                    key={item.id} 
-                    style={{ borderBottom: '1px solid #f0ede8', cursor: 'pointer' }}
-                    onClick={() => handleRowClick(item)}
-                    onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#f5f3ef'}
-                    onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
-                  >
-                    <td style={{ padding: '12px 14px', fontSize: '13px' }}>{item.reference || item.id?.slice(0, 8) || '—'}</td>
-                    <td style={{ padding: '12px 14px', fontSize: '13px' }}>{item.address || '—'}</td>
-                    <td style={{ padding: '12px 14px', fontSize: '13px' }}>{getOwnerName(item)}</td>
-                    <td style={{ padding: '12px 14px', fontSize: '13px' }}>{item.objective || '—'}</td>
-                    <td style={{ padding: '12px 14px', fontSize: '13px' }}>
-                      <span style={{
-                        background: item.status === 'disponible' ? '#e8f5ed' : '#fff0ed',
-                        color: item.status === 'disponible' ? '#28714e' : '#a44231',
-                        borderRadius: '12px',
-                        padding: '4px 12px',
-                        fontSize: '10px',
-                        fontWeight: '700'
-                      }}>
+                  <tr key={item.id} className="pf-row" onClick={() => handleRowClick(item)}>
+                    <td>{item.reference || item.id?.slice(0, 8) || '—'}</td>
+                    <td>{item.address || '—'}</td>
+                    <td>{getOwnerName(item)}</td>
+                    <td>{item.objective || '—'}</td>
+                    <td>
+                      <span className={`status-badge ${item.status}`}>
                         {item.status === 'disponible' ? 'Disponible' : 'Non disponible'}
                       </span>
                     </td>
-                    <td style={{ padding: '12px 14px' }}>
-                      <button 
-                        onClick={(e) => { 
+                    <td>
+                      <button
+                        className="danger"
+                        onClick={(e) => {
                           e.stopPropagation(); // ✅ Empêche la navigation
-                          setItemToDelete(item); 
-                          setShowDeleteConfirm(true); 
-                        }}
-                        style={{
-                          background: '#fff0ed',
-                          border: '1px solid #f5c6c0',
-                          borderRadius: '4px',
-                          padding: '6px 10px',
-                          cursor: 'pointer',
-                          fontSize: '12px'
+                          setItemToDelete(item);
+                          setShowDeleteConfirm(true);
                         }}
                       >
                         Supprimer
@@ -511,42 +441,63 @@ export default function PropertyFormPage({ onResult, onNavigate }) {
       </div>
 
       {showDeleteConfirm && itemToDelete && (
-        <div 
-          style={{
-            position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-            background: 'rgba(0,0,0,0.5)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            zIndex: 9999
-          }}
-          onClick={() => setShowDeleteConfirm(false)}
-        >
-          <div 
-            style={{
-              background: '#fff', borderRadius: '8px', width: '90%', maxWidth: '450px'
-            }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '16px 20px', borderBottom: '1px solid #e5e1db' }}>
-              <h3 style={{ margin: 0, color: '#a44231' }}>Confirmer la suppression</h3>
+        <div className="pf-modal-overlay" onClick={() => setShowDeleteConfirm(false)}>
+          <div className="pf-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="pf-modal-head">
+              <h3>Confirmer la suppression</h3>
               <button onClick={() => setShowDeleteConfirm(false)} className="modal-close">Fermer</button>
             </div>
-            <div style={{ padding: '20px' }}>
+            <div className="pf-modal-body">
               <p>Êtes-vous sûr de vouloir supprimer le bien <strong>{itemToDelete.reference || itemToDelete.address}</strong> ?</p>
-              <p style={{ color: '#a44231', fontSize: '12px' }}>Cette action est irréversible.</p>
+              <p className="pf-modal-warning">Cette action est irréversible.</p>
             </div>
-            <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end', padding: '16px 20px', borderTop: '1px solid #e5e1db' }}>
-              <button onClick={() => setShowDeleteConfirm(false)} style={{ padding: '8px 16px', cursor: 'pointer', background: '#fff', border: '1px solid #d9d5ce', borderRadius: '6px' }}>Annuler</button>
-              <button 
-                onClick={handleDeleteItem} 
-                disabled={deleting === itemToDelete.id}
-                style={{ background: '#a44231', border: 'none', borderRadius: '6px', padding: '8px 16px', cursor: 'pointer', color: '#fff', fontWeight: '600' }}
-              >
+            <div className="pf-modal-foot">
+              <button onClick={() => setShowDeleteConfirm(false)} className="secondary">Annuler</button>
+              <button onClick={handleDeleteItem} disabled={deleting === itemToDelete.id} className="danger-confirm">
                 {deleting === itemToDelete.id ? 'Suppression...' : 'Supprimer'}
               </button>
             </div>
           </div>
         </div>
       )}
+
+      <style>{`
+        .status-badge { border-radius: 12px; display: inline-block; font-size: 10px; font-weight: 700; padding: 4px 12px; }
+        .status-badge.disponible { background: #e8f5ed; color: #28714e; }
+        .status-badge.non_disponible { background: #fff0ed; color: #a44231; }
+        .pf-form-heading { margin-bottom: 18px; }
+        .pf-form-heading h3 { margin-top: 4px; }
+        .pf-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
+        .pf-grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 14px; }
+        .pf-grid-2 label, .pf-grid-3 label { display: grid; gap: 6px; color: #59666b; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+        .pf-grid-2 input, .pf-grid-2 select, .pf-grid-3 input, .pf-grid-3 select { background: #fbfaf8; border: 1px solid #d9d5ce; border-radius: 5px; color: #17212b; outline: 0; padding: 10px 11px; text-transform: none; }
+        .pf-grid-2 input:focus, .pf-grid-2 select:focus, .pf-grid-3 input:focus, .pf-grid-3 select:focus { border-color: #6a91a5; box-shadow: 0 0 0 3px #e2eef1; }
+        .pf-block { margin-bottom: 16px; }
+        .pf-block-label { display: block; margin-bottom: 8px; color: #59666b; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+        .pf-block-hint { color: #899398; font-weight: 400; text-transform: none; }
+        .pf-block-shaded { background: #fbfaf8; border: 1px solid #eeeae4; border-radius: 6px; padding: 14px; }
+        .pf-composition-list { display: flex; flex-wrap: wrap; gap: 10px; }
+        .pf-composition-option { display: flex; align-items: center; gap: 6px; padding: 8px 12px; border: 1px solid #d9d5ce; border-radius: 6px; cursor: pointer; background: #fff; font-size: 13px; }
+        .pf-composition-option.selected { border: 2px solid #e27459; background: #fff5f2; }
+        .pf-comp-row { display: grid; grid-template-columns: 1fr 100px 150px; gap: 10px; align-items: center; margin-bottom: 8px; }
+        .pf-comp-name { font-size: 13px; font-weight: 600; }
+        .pf-comp-sublabel { display: block; font-size: 10px; color: #899398; }
+        .pf-comp-row input { width: 100%; padding: 6px 8px; border: 1px solid #d9d5ce; border-radius: 4px; font-size: 13px; }
+        .pf-row { cursor: pointer; }
+        .pf-row:hover { background: #f5f3ef; }
+        .pf-modal-overlay { position: fixed; inset: 0; background: rgba(23, 33, 43, .5); display: flex; align-items: center; justify-content: center; z-index: 9999; }
+        .pf-modal { background: #fff; border-radius: 8px; width: 90%; max-width: 450px; }
+        .pf-modal-head { display: flex; justify-content: space-between; align-items: center; padding: 16px 20px; border-bottom: 1px solid #e5e1db; }
+        .pf-modal-head h3 { color: #a44231; margin: 0; }
+        .pf-modal-body { padding: 20px; }
+        .pf-modal-warning { color: #a44231; font-size: 12px; }
+        .pf-modal-foot { display: flex; gap: 8px; justify-content: flex-end; padding: 16px 20px; border-top: 1px solid #e5e1db; }
+
+        @media (max-width: 720px) {
+          .pf-grid-2, .pf-grid-3 { grid-template-columns: 1fr; }
+          .pf-comp-row { grid-template-columns: 1fr; }
+        }
+      `}</style>
     </section>
   );
 }

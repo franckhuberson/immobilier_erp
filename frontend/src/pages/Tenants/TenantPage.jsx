@@ -96,7 +96,7 @@ export default function TenantPage({ onResult, onNavigate }) {
   const visible = filter === 'all' 
     ? tenants 
     : tenants.filter((t) => {
-        if (filter === 'actif') return t.status === 'actif' || t.status === 'active' || t.status === 'signed';
+        if (filter === 'actif') return t.status !== 'inactif' && t.status !== 'inactive' && t.status !== 'expired' && t.status !== 'terminated';
         if (filter === 'inactif') return t.status === 'inactif' || t.status === 'inactive' || t.status === 'expired' || t.status === 'terminated';
         return true;
       });
@@ -140,7 +140,8 @@ export default function TenantPage({ onResult, onNavigate }) {
                   const showReleaseBtn = hasProperty(tenant);
                   
                   // ✅ Déterminer le statut affiché (actif/inactif uniquement)
-                  const isActive = tenant.status === 'actif' || tenant.status === 'active' || tenant.status === 'signed';
+                  // Un locataire n'est "inactif" qu'après libération explicite du logement
+                  const isActive = tenant.status !== 'inactif' && tenant.status !== 'inactive' && tenant.status !== 'expired' && tenant.status !== 'terminated';
                   const displayStatus = isActive ? 'actif' : 'inactif';
                   const statusLabel = isActive ? 'Actif' : 'Inactif';
                   
@@ -165,7 +166,7 @@ export default function TenantPage({ onResult, onNavigate }) {
                         </span>
                       </td>
                       <td>
-                        {/* ✅ BOUTON LIBÉRER - visible si le locataire a un bien ET est actif */}
+                        {/* ✅ BOUTON LIBÉRER - visible uniquement si le locataire est Actif et a un bien */}
                         {showReleaseBtn && isActive && (
                           <button 
                             onClick={(e) => { 

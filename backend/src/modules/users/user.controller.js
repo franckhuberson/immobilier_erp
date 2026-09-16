@@ -6,7 +6,7 @@ const userSchema = z.object({
   email: z.string().email().max(255),
   firstName: z.string().trim().min(1).max(100),
   lastName: z.string().trim().min(1).max(100),
-  phone: z.string().trim().max(20).optional(),
+  phone: z.string().trim().max(20).nullable().optional(),
   role: z.enum(['administrateur', 'directeur', 'direction', 'comptable', 'agent', 'secretaire']),
   preferredChannel: z.enum(['whatsapp', 'email']).optional()
 });

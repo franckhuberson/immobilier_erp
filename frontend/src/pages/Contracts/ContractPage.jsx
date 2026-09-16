@@ -2329,7 +2329,7 @@ export default function ContractPage({ onResult }) {
             <table className="contracts-table">
               <thead>
                 <tr>
-                  <th>Contrat</th><th>Bien</th><th>Partie concernée</th><th>Période</th><th>Montant</th><th>Statut</th><th aria-label="Actions">Actions</th>
+                  <th>Contrat</th><th>Bien</th><th>Partie concernée</th><th>Période</th><th>Statut</th><th aria-label="Actions">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -2339,7 +2339,6 @@ export default function ContractPage({ onResult }) {
                     <td><span className="contract-property-ref">{contract.properties?.reference || 'Bien non renseigné'}</span><small className="contract-secondary-text">{contract.properties?.address || '—'}</small></td>
                     <td><strong className="contract-party-name">{contract.tenants ? displayName(contract.tenants) : contract.clients ? displayName(contract.clients) : displayName(contract.owners)}</strong><small className="contract-secondary-text">{contract.tenants ? 'Locataire' : contract.clients ? 'Client' : 'Propriétaire'}</small></td>
                     <td><span className="contract-period">{formatDate(contract.start_date)}</span><small className="contract-secondary-text">au {formatDate(contract.end_date)}</small></td>
-                    <td><strong className="contract-amount">{formatAmount(contract.total_amount)}</strong></td>
                     <td><span className={`contract-status ${contract.status || 'draft'}`}>{getContractStatusLabel(contract)}</span></td>
                     <td>
                       <div className="contract-row-actions">

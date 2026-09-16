@@ -93,7 +93,7 @@ export default function PropertyDetailPage({ onResult, onNavigate, page }) {
   const totalMonthlyRent = (property.property_units || []).reduce((sum, u) => sum + (Number(u.unit_amount) || 0) * (u.quantity || 0), 0);
 
   return (
-    <section style={{ padding: '20px', maxWidth: '1100px', margin: '0 auto' }}>
+    <section className="pd-page" style={{ padding: '20px', maxWidth: '1100px', margin: '0 auto' }}>
       {/* Bouton retour */}
       <div style={{ marginBottom: '20px' }}>
         <button 
@@ -168,7 +168,7 @@ export default function PropertyDetailPage({ onResult, onNavigate, page }) {
       </div>
 
       {/* Métriques */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '14px', marginBottom: '20px' }}>
+      <div className="pd-metrics" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '14px', marginBottom: '20px' }}>
         <div style={{ background: '#fff', border: '1px solid #e5e1db', borderRadius: '7px', padding: '16px' }}>
           <span style={{ color: '#738087', fontSize: '11px', fontWeight: '700', textTransform: 'uppercase' }}>Propriétaire</span>
           <strong style={{ display: 'block', fontSize: '18px', margin: '8px 0 4px' }}>{ownerName}</strong>
@@ -192,7 +192,7 @@ export default function PropertyDetailPage({ onResult, onNavigate, page }) {
         {(property.property_units || []).length > 0 ? (
           <div style={{ display: 'grid', gap: '10px' }}>
             {(property.property_units || []).map((unit) => (
-              <div key={unit.id} style={{ 
+              <div key={unit.id} className="pd-unit-row" style={{ 
                 display: 'flex', justifyContent: 'space-between', alignItems: 'center',
                 background: '#f8f9fa', padding: '12px 14px', borderRadius: '6px', border: '1px solid #eeeae4'
               }}>
@@ -214,10 +214,10 @@ export default function PropertyDetailPage({ onResult, onNavigate, page }) {
         {(property.contracts || []).length > 0 ? (
           <div style={{ display: 'grid', gap: '10px' }}>
             {(property.contracts || []).map((contract) => (
-              <div key={contract.id} style={{ 
+              <div key={contract.id} className="pd-contract-row" style={{ 
                 background: '#f8f9fa', padding: '12px 14px', borderRadius: '6px', border: '1px solid #eeeae4'
               }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '6px' }}>
                   <strong>{contract.reference || contract.id}</strong>
                   <span style={{ fontSize: '12px' }}>{formatDate(contract.start_date)} → {formatDate(contract.end_date)}</span>
                 </div>
@@ -231,6 +231,16 @@ export default function PropertyDetailPage({ onResult, onNavigate, page }) {
           <p style={{ color: '#899398' }}>Aucun contrat associé</p>
         )}
       </div>
+
+      <style>{`
+        @media (max-width: 720px) {
+          .pd-metrics { grid-template-columns: 1fr; }
+          .pd-unit-row { flex-direction: column; align-items: flex-start !important; gap: 4px; }
+        }
+        @media (max-width: 480px) {
+          .pd-page { padding: 14px !important; }
+        }
+      `}</style>
     </section>
   );
 }

@@ -15,6 +15,7 @@ import SettingsPage from './pages/Settings/SettingsPage.jsx';
 import ContractPage from './pages/Contracts/ContractPage.jsx';
 import ContractSigningPage from './pages/Contracts/ContractSigningPage.jsx';
 import PaymentPage from './pages/Payments/PaymentPage.jsx';
+import OverdueTenantsPage from './pages/Payments/OverdueTenantsPage.jsx';
 import AccountingPage from './pages/Accounting/AccountingPage.jsx';
 import PlaceholderPage from './pages/PlaceholderPage.jsx';
 import OwnerDetailPage from './pages/Owners/OwnerDetailPage.jsx';
@@ -30,6 +31,7 @@ const sections = [
   ['clients', 'Clients'],
   ['demands', 'Demandes'],
   ['payments', 'Encaissements'],
+  ['overdue-tenants', 'Locataires en retard'],
   ['accounting', 'Comptabilité'],
   ['contracts', 'Contrats'],
   ['users', 'Utilisateurs'],
@@ -186,8 +188,14 @@ export default function App() {
 
   // ✅ Sécuriser l'accès au rôle
   const userRole = String(session?.role || '').toLowerCase();
-  const canUsers = ['administrateur', 'directeur', 'direction', 'comptable'].includes(userRole);
-  const visibleSections = sections.filter(([key]) => key !== 'users' || canUsers);
+  const canUsers = ['administrateur', 'direction'].includes(userRole);
+  const canFinance = ['administrateur', 'direction', 'comptable'].includes(userRole);
+  const restrictedFinanceSections = ['payments', 'accounting', 'contracts', 'overdue-tenants'];
+  const visibleSections = sections.filter(([key]) => {
+    if (key === 'users') return canUsers;
+    if (restrictedFinanceSections.includes(key)) return canFinance;
+    return true;
+  });
 
   let content;
   
@@ -235,13 +243,16 @@ export default function App() {
   else {
     switch (page) {
       case 'dashboard':
-        content = <DashboardPage onError={notify} />;
+        content = <DashboardPage session={session} onError={notify} />;
         break;
       case 'demands':
         content = <DemandFormPage onResult={notify} />;
         break;
       case 'payments':
         content = <PaymentPage onResult={notify} />;
+        break;
+      case 'overdue-tenants':
+        content = <OverdueTenantsPage onResult={notify} />;
         break;
       case 'accounting':
         content = <AccountingPage onResult={notify} />;
@@ -250,7 +261,7 @@ export default function App() {
         content = <ContractPage onResult={notify} />;
         break;
       case 'users':
-        content = <UserPage session={session} onResult={notify} />;
+        content = <UserPage session={session} assetUrl={assetUrl} onResult={notify} />;
         break;
       case 'settings':
         content = <SettingsPage 

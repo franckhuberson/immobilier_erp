@@ -49,9 +49,6 @@ export default function PropertyFormPage({ onResult, onNavigate }) {
   const [deleting, setDeleting] = useState(null);
   
   // ✅ États pour la suppression de propriétaire
-  const [showDeleteOwnerConfirm, setShowDeleteOwnerConfirm] = useState(false);
-  const [ownerToDelete, setOwnerToDelete] = useState(null);
-  const [deletingOwner, setDeletingOwner] = useState(null);
   
   const [form, setForm] = useState({
     ownerId: '',
@@ -189,36 +186,6 @@ export default function PropertyFormPage({ onResult, onNavigate }) {
     }
   }
 
-  // ✅ Suppression d'un propriétaire
-  async function handleDeleteOwner() {
-    if (!ownerToDelete) return;
-    setDeletingOwner(ownerToDelete.id);
-    try {
-      console.log('[handleDeleteOwner] Suppression du propriétaire:', ownerToDelete.id);
-      await api.delete(`/owners/${ownerToDelete.id}`);
-      onResult('Propriétaire supprimé avec succès', 'success');
-      setShowDeleteOwnerConfirm(false);
-      setOwnerToDelete(null);
-      load();
-    } catch (error) {
-      console.error('❌ [handleDeleteOwner] ERREUR:', error);
-      if (error.response?.status === 404) {
-        onResult('Propriétaire introuvable');
-        setShowDeleteOwnerConfirm(false);
-        setOwnerToDelete(null);
-        load();
-      } else if (error.response?.status === 400) {
-        onResult(error.response?.data?.error || 'Impossible de supprimer ce propriétaire (biens associés)');
-        setShowDeleteOwnerConfirm(false);
-        setOwnerToDelete(null);
-      } else {
-        onResult(error.response?.data?.error || 'Impossible de supprimer le propriétaire');
-      }
-    } finally {
-      setDeletingOwner(null);
-    }
-  }
-
   function getOwnerName(property) {
     if (property.ownerName) return property.ownerName;
     if (property.owners) {
@@ -229,12 +196,6 @@ export default function PropertyFormPage({ onResult, onNavigate }) {
       return owner.fullName || `${owner.first_name || ''} ${owner.last_name || ''}`.trim();
     }
     return '—';
-  }
-
-  function getOwnerObject(property) {
-    if (property.owners && property.owners.id) return property.owners;
-    const owner = owners.find(o => o.id === property.owner_id);
-    return owner || null;
   }
 
   function getPropertyTypeLabel(type) {
@@ -385,39 +346,13 @@ export default function PropertyFormPage({ onResult, onNavigate }) {
               </thead>
               <tbody>
                 {visibleItems.map((item) => {
-                  const ownerObj = getOwnerObject(item);
                   return (
                     <tr key={item.id} className="clickable-row">
                       <td onClick={() => onNavigate && onNavigate(`properties/${item.id}`)}>
                         {item.reference || item.id?.slice(0, 8) || '—'}
                       </td>
                       <td onClick={(e) => { e.stopPropagation(); onNavigate && onNavigate(`properties/${item.id}`); }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                          <span>{getOwnerName(item)}</span>
-                          {ownerObj && (
-                            <button 
-                              onClick={(e) => { 
-                                e.stopPropagation();
-                                setOwnerToDelete(ownerObj); 
-                                setShowDeleteOwnerConfirm(true); 
-                              }}
-                              title="Supprimer ce propriétaire"
-                              style={{
-                                background: '#fff0ed',
-                                border: '1px solid #f5c6c0',
-                                borderRadius: '4px',
-                                padding: '4px 10px',
-                                cursor: 'pointer',
-                                fontSize: '11px',
-                                whiteSpace: 'nowrap',
-                                color: '#a44231',
-                                fontWeight: '600'
-                              }}
-                            >
-                              Supprimer
-                            </button>
-                          )}
-                        </div>
+                        {getOwnerName(item)}
                       </td>
                       <td onClick={() => onNavigate && onNavigate(`properties/${item.id}`)}>
                         {getPropertyTypeLabel(item.property_type)}
@@ -440,22 +375,13 @@ export default function PropertyFormPage({ onResult, onNavigate }) {
                       </td>
                       <td>
                         <button 
-                          className="btn-delete" 
+                          className="danger"
                           onClick={(e) => { 
                             e.stopPropagation();
                             setItemToDelete(item); 
                             setShowDeleteConfirm(true); 
                           }}
                           title="Supprimer ce bien"
-                          style={{
-                            background: '#fff0ed',
-                            border: '1px solid #f5c6c0',
-                            borderRadius: '4px',
-                            padding: '6px 10px',
-                            cursor: 'pointer',
-                            fontSize: '12px',
-                            whiteSpace: 'nowrap'
-                          }}
                         >
                           Supprimer
                         </button>
@@ -485,33 +411,8 @@ export default function PropertyFormPage({ onResult, onNavigate }) {
             </div>
             <div className="modal-footer">
               <button className="secondary" onClick={() => setShowDeleteConfirm(false)}>Annuler</button>
-              <button className="delete-confirm-button" onClick={handleDeleteItem} disabled={deleting === itemToDelete.id}>
+              <button className="danger-confirm" onClick={handleDeleteItem} disabled={deleting === itemToDelete.id}>
                 {deleting === itemToDelete.id ? 'Suppression...' : 'Supprimer définitivement'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ✅ Modal suppression propriétaire */}
-      {showDeleteOwnerConfirm && ownerToDelete && (
-        <div className="modal-overlay" onClick={() => setShowDeleteOwnerConfirm(false)}>
-          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h3>Confirmer la suppression du propriétaire</h3>
-              <button className="modal-close" onClick={() => setShowDeleteOwnerConfirm(false)}>Fermer</button>
-            </div>
-            <div className="modal-body">
-              <p>
-                Êtes-vous sûr de vouloir supprimer le propriétaire{' '}
-                <strong>{ownerToDelete.fullName || `${ownerToDelete.first_name || ''} ${ownerToDelete.last_name || ''}`.trim()}</strong> ?
-              </p>
-              <p className="warning-text">Cette action est irréversible. Tous les biens associés seront également affectés.</p>
-            </div>
-            <div className="modal-footer">
-              <button className="secondary" onClick={() => setShowDeleteOwnerConfirm(false)}>Annuler</button>
-              <button className="delete-confirm-button" onClick={handleDeleteOwner} disabled={deletingOwner === ownerToDelete.id}>
-                {deletingOwner === ownerToDelete.id ? 'Suppression...' : 'Supprimer le propriétaire'}
               </button>
             </div>
           </div>
@@ -536,8 +437,6 @@ export default function PropertyFormPage({ onResult, onNavigate }) {
         .status-badge { border-radius: 12px; display: inline-block; font-size: 10px; font-weight: 700; padding: 4px 12px; }
         .status-badge.disponible { background: #e8f5ed; color: #28714e; }
         .status-badge.non_disponible { background: #fff0ed; color: #a44231; }
-        .btn-delete { background: #fff0ed; border: 1px solid #f5c6c0; border-radius: 4px; padding: 6px 10px; cursor: pointer; font-size: 12px; white-space: nowrap; }
-        .btn-delete:hover { background: #fde8e5; }
         .modal-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; z-index: 1000; }
         .modal-content { background: #fff; border-radius: 8px; width: 90%; max-width: 450px; }
         .modal-header { display: flex; justify-content: space-between; align-items: center; padding: 16px 20px; border-bottom: 1px solid #e5e1db; }
@@ -546,8 +445,6 @@ export default function PropertyFormPage({ onResult, onNavigate }) {
         .modal-body { padding: 20px; }
         .warning-text { color: #a44231; font-size: 12px; margin-top: 10px; }
         .modal-footer { display: flex; gap: 8px; justify-content: flex-end; padding: 16px 20px; border-top: 1px solid #e5e1db; }
-        .delete-confirm-button { background: #a44231; border: none; border-radius: 6px; padding: 8px 16px; cursor: pointer; color: #fff; font-weight: 600; }
-        .delete-confirm-button:disabled { opacity: 0.5; cursor: not-allowed; }
         @media (max-width: 768px) {
           .form-grid { grid-template-columns: 1fr; }
           .form-actions { flex-direction: column; }

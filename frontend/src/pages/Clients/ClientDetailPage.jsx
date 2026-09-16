@@ -1114,6 +1114,20 @@ export default function ClientDetailPage({ onResult, onNavigate, page }) {
         .tenant-phone {
           color: #78838a;
         }
+
+        @media (max-width: 720px) {
+          .client-detail-page { padding: 14px; }
+          .detail-nav { flex-wrap: wrap; gap: 10px; }
+          .client-header-info { flex-direction: column; align-items: flex-start; text-align: left; }
+          .edit-header { flex-direction: column; }
+          .edit-fields-primary { grid-template-columns: 1fr; }
+          .documents-upload-grid { grid-template-columns: 1fr; }
+          .detail-metrics { grid-template-columns: 1fr; }
+          .contracts-grid { grid-template-columns: 1fr; }
+          .documents-grid { flex-direction: column; }
+          .edit-actions { flex-direction: column-reverse; }
+          .edit-actions button { width: 100%; }
+        }
       `}</style>
     </section>
   );

@@ -31,13 +31,17 @@ export async function listTenants() {
       orderBy: { created_at: 'desc' }
     });
 
-    return tenants.map((tenant) => ({
-      ...tenant,
-      fullName: `${tenant.first_name} ${tenant.last_name}`,
-      currentProperty: tenant.contracts?.[0]?.properties || null,
-      propertyOwner: tenant.contracts?.[0]?.properties?.owners || null,
-      propertyUnits: tenant.contracts?.[0]?.properties?.property_units || []
-    }));
+    return tenants.map((tenant) => {
+      // Ne considérer que les contrats encore actifs pour le bien occupé
+      const activeContract = tenant.contracts?.find((c) => ['active', 'signed', 'draft'].includes(c.status));
+      return {
+        ...tenant,
+        fullName: `${tenant.first_name} ${tenant.last_name}`,
+        currentProperty: activeContract?.properties || null,
+        propertyOwner: activeContract?.properties?.owners || null,
+        propertyUnits: activeContract?.properties?.property_units || []
+      };
+    });
   } catch (error) {
     console.error("❌ [listTenants] ERREUR:", error);
     throw error;

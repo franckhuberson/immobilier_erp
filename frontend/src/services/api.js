@@ -38,14 +38,19 @@ api.interceptors.response.use(
     return response;
   },
   (error) => {
-    // Log détaillé pour déboguer
-    console.error('❌ [API] Erreur:', {
-      url: error.config?.url,
-      méthode: error.config?.method?.toUpperCase(),
-      statut: error.response?.status,
-      message: error.message,
-      données: error.response?.data || null
-    });
+    // ✅ Un 403 signifie juste que le rôle de l'utilisateur n'a pas accès à cette ressource
+    // (ex: un agent qui interroge /payments) : ce n'est pas un bug, on log discrètement.
+    if (error.response?.status === 403) {
+      console.warn('⚠️ [API] Accès refusé (403):', error.config?.url);
+    } else {
+      console.error('❌ [API] Erreur:', {
+        url: error.config?.url,
+        méthode: error.config?.method?.toUpperCase(),
+        statut: error.response?.status,
+        message: error.message,
+        données: error.response?.data || null
+      });
+    }
     
     // Gestion des erreurs d'authentification
     if (error.response?.status === 401) {

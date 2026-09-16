@@ -75,24 +75,121 @@ export async function createRentSchedule(contract) {
   return { created };
 }
 
-async function sendReminder(schedule, type, overdue) {
-  const message = reminderMessage(schedule, overdue);
+async function sendReminder(schedule, type, overdue, customMessage = null) {
+  const message = customMessage || reminderMessage(schedule, overdue);
   const results = await Promise.allSettled([
     schedule.tenants?.email ? sendEmail({ to: schedule.tenants.email, subject: overdue ? 'Relance de loyer impayé - SIGB-CI' : 'Rappel de loyer - SIGB-CI', text: message, html: `<p>${message.replace(/\n/g, '<br>')}</p>` }) : Promise.resolve(null),
     schedule.tenants?.phone ? sendWhatsApp({ to: schedule.tenants.phone, body: message }) : Promise.resolve(null)
   ]);
   const sentVia = results.filter((result) => result.status === 'fulfilled' && result.value).map((_result, index) => index === 0 ? 'email' : 'whatsapp').join(',') || 'none';
-  await prisma.reminders.create({
-    data: {
-      payment_period_id: schedule.id,
-      tenant_id: schedule.tenant_id,
-      property_id: schedule.property_id,
-      reminder_type: type,
-      sent_via: sentVia,
-      message,
-      status: results.some((result) => result.status === 'fulfilled' && result.value) ? 'sent' : 'failed'
-    }
+  const status = results.some((result) => result.status === 'fulfilled' && result.value) ? 'sent' : 'failed';
+  const data = {
+    payment_period_id: schedule.id,
+    tenant_id: schedule.tenant_id,
+    property_id: schedule.property_id,
+    reminder_type: type,
+    sent_via: sentVia,
+    message,
+    status
+  };
+  await prisma.reminders.upsert({
+    where: { payment_period_id_reminder_type: { payment_period_id: schedule.id, reminder_type: type } },
+    create: data,
+    update: { sent_via: sentVia, message, status, sent_at: new Date() }
   });
+  return { sentVia, status };
+}
+
+/**
+ * Envoi manuel d'une relance (email + WhatsApp) pour une échéance impayée,
+ * avec rappel de la pénalité de retard de 10 % applicable à partir du 5 du mois.
+ */
+export async function sendManualOverdueReminder(paymentPeriodId) {
+  const schedule = await prisma.payment_periods.findUnique({
+    where: { id: String(paymentPeriodId) },
+    include: { tenants: { select: { first_name: true, last_name: true, email: true, phone: true } } }
+  });
+  if (!schedule) throw new Error('Échéance introuvable');
+  if (schedule.is_paid) throw new Error('Cette échéance est déjà réglée');
+
+  const lateFee = Number(schedule.late_fee || 0) > 0
+    ? schedule.late_fee
+    : new Prisma.Decimal(Number(schedule.amount) * LATE_FEE_RATE);
+
+  const { sentVia, status } = await sendReminder({ ...schedule, late_fee: lateFee }, 'manual_overdue', true);
+  return { sentVia, status };
+}
+
+function isConsecutiveMonth(previous, next) {
+  return (previous.year === next.year && previous.month + 1 === next.month) ||
+    (next.year === previous.year + 1 && previous.month === 12 && next.month === 1);
+}
+
+function advanceEndingMessage(schedule) {
+  const name = `${schedule.tenants?.first_name || ''} ${schedule.tenants?.last_name || ''}`.trim() || 'cher locataire';
+  const monthName = new Intl.DateTimeFormat('fr-FR', { month: 'long' }).format(new Date(schedule.year, schedule.month - 1, 1));
+  return `Bonjour ${name}, votre avance sur loyer couvre jusqu'au mois de ${monthName} ${schedule.year} inclus. À partir du mois prochain, vous devrez régler votre loyer normalement, sous peine d'une pénalité de retard de 10 % applicable à partir du 5 du mois. Merci de vous rapprocher de SIGB-CI pour organiser votre prochain règlement.`;
+}
+
+/**
+ * Repère les locataires dont l'avance sur loyer (plusieurs mois payés d'avance)
+ * arrive à son terme ce mois-ci : le mois en cours est payé mais pas le suivant,
+ * après au moins 2 mois consécutifs réglés d'avance.
+ */
+export async function getAdvanceEndingTenants(referenceDate = new Date()) {
+  const today = dateOnly(referenceDate);
+  const currentYear = today.getUTCFullYear();
+  const currentMonth = today.getUTCMonth() + 1;
+
+  const periods = await prisma.payment_periods.findMany({
+    where: { contract_id: { not: null } },
+    include: {
+      tenants: { select: { first_name: true, last_name: true, email: true, phone: true } },
+      contracts: { select: { reference: true } },
+      properties: { select: { reference: true, address: true } }
+    },
+    orderBy: [{ contract_id: 'asc' }, { year: 'asc' }, { month: 'asc' }]
+  });
+
+  const byContract = new Map();
+  for (const period of periods) {
+    if (!byContract.has(period.contract_id)) byContract.set(period.contract_id, []);
+    byContract.get(period.contract_id).push(period);
+  }
+
+  const results = [];
+  for (const list of byContract.values()) {
+    const idx = list.findIndex((p) => p.year === currentYear && p.month === currentMonth);
+    if (idx === -1 || !list[idx].is_paid) continue;
+
+    const next = list[idx + 1];
+    if (next && next.is_paid) continue; // encore couvert le mois prochain
+
+    let backCount = 1;
+    let cursor = idx;
+    while (cursor > 0 && list[cursor - 1].is_paid && isConsecutiveMonth(list[cursor - 1], list[cursor])) {
+      backCount += 1;
+      cursor -= 1;
+    }
+
+    if (backCount >= 2) {
+      results.push({ ...list[idx], monthsCovered: backCount });
+    }
+  }
+
+  return results;
+}
+
+export async function sendAdvanceEndingReminder(paymentPeriodId) {
+  const schedule = await prisma.payment_periods.findUnique({
+    where: { id: String(paymentPeriodId) },
+    include: { tenants: { select: { first_name: true, last_name: true, email: true, phone: true } } }
+  });
+  if (!schedule) throw new Error('Échéance introuvable');
+
+  const message = advanceEndingMessage(schedule);
+  const { sentVia, status } = await sendReminder(schedule, 'advance_ending', false, message);
+  return { sentVia, status };
 }
 
 export async function processRentSchedules(referenceDate = new Date()) {
@@ -140,7 +237,8 @@ export async function listRentSchedules(filters = {}) {
     include: {
       tenants: { select: { first_name: true, last_name: true, phone: true, email: true } },
       contracts: { select: { reference: true } },
-      properties: { select: { reference: true, address: true } }
+      properties: { select: { reference: true, address: true } },
+      reminders: { orderBy: { sent_at: 'desc' }, take: 3 }
     },
     orderBy: { due_date: 'asc' }
   });

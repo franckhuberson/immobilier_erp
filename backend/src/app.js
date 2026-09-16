@@ -59,14 +59,14 @@ app.get('/api/health', (_req, res) => res.json({ success: true, message: 'Immobi
 
 app.use('/api/auth', authRoutes);
 app.use('/api/users', requireAuth, requireRole('administrateur', 'directeur', 'direction', 'comptable'), userRoutes);
-app.use('/api/owners', requireAuth, requireRole('direction', 'gestionnaire', 'agent'), ownerRoutes);
-app.use('/api/tenants', requireAuth, requireRole('direction', 'gestionnaire', 'agent'), tenantRoutes);
+app.use('/api/owners', requireAuth, requireRole('direction', 'gestionnaire', 'agent', 'secretaire'), ownerRoutes);
+app.use('/api/tenants', requireAuth, requireRole('direction', 'gestionnaire', 'agent', 'secretaire'), tenantRoutes);
 app.use('/api/clients', requireAuth, requireRole('direction', 'gestionnaire', 'agent', 'secretaire'), clientRoutes);
 app.use('/api/demands', requireAuth, requireRole('direction', 'gestionnaire', 'agent', 'secretaire'), demandRoutes);
 app.use('/api/properties', requireAuth, requireRole('direction', 'gestionnaire', 'agent', 'secretaire'), propertyRoutes);
 
 app.use('/api/contract-signatures', signatureRoutes);
-app.use('/api/contracts', requireAuth, requireRole('direction', 'gestionnaire', 'agent', 'comptable'), contractRoutes);
+app.use('/api/contracts', requireAuth, requireRole('direction', 'gestionnaire', 'agent', 'comptable', 'secretaire'), contractRoutes);
 
 app.use('/api/appointments', requireAuth, requireRole('direction', 'gestionnaire', 'agent', 'secretaire'), appointmentRoutes);
 app.use('/api/payments', requireAuth, requireRole('direction', 'comptable'), paymentRoutes);

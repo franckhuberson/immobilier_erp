@@ -2,9 +2,28 @@ import { useEffect, useState } from 'react';
 import api from '../../services/api.js';
 import Loading from '../../components/common/Loading.jsx';
 
-export default function DashboardPage({ onError }) {
+const CONTRACT_STATUS_LABELS = {
+  draft: 'Rédigé',
+  active: 'Actif',
+  pending_signature: 'En attente de signature',
+  signed: 'Signé',
+  expired: 'Expiré',
+  terminated: 'Résilié'
+};
+
+function contractStatusLabel(status) {
+  return CONTRACT_STATUS_LABELS[status] || status || '—';
+}
+
+const FINANCE_ROLES = ['administrateur', 'direction', 'comptable'];
+const HIDDEN_FINANCE_INFO_ROLES = ['agent', 'secretaire'];
+
+export default function DashboardPage({ session, onError }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const userRole = String(session?.role || '').toLowerCase();
+  const canViewPayments = FINANCE_ROLES.includes(userRole);
+  const showFinanceAndContracts = !HIDDEN_FINANCE_INFO_ROLES.includes(userRole);
   
   useEffect(() => {
     let isMounted = true;
@@ -14,17 +33,19 @@ export default function DashboardPage({ onError }) {
         setLoading(true);
         
         // Récupérer toutes les données en parallèle
+        // ✅ allSettled : un 403 sur une ressource ne doit pas empêcher l'affichage du reste.
+        // ✅ /payments n'est même pas appelé si le rôle n'y a pas accès (évite le 403 réseau).
         const [
-          propertiesRes, 
-          paymentsRes, 
+          propertiesRes,
+          paymentsRes,
           contractsRes,
           ownersRes,
           tenantsRes,
           clientsRes,
           demandsRes
-        ] = await Promise.all([
+        ] = await Promise.allSettled([
           api.get('/properties'),
-          api.get('/payments'),
+          canViewPayments ? api.get('/payments') : Promise.resolve({ data: [] }),
           api.get('/contracts'),
           api.get('/owners'),
           api.get('/tenants'),
@@ -35,8 +56,9 @@ export default function DashboardPage({ onError }) {
         console.log(' [Dashboard] Données brutes reçues');
         
         // Fonction de normalisation
-        const normalizeArray = (response, key) => {
-          const data = response.data || response;
+        const normalizeArray = (settledResult, key) => {
+          if (settledResult.status !== 'fulfilled') return [];
+          const data = settledResult.value.data || settledResult.value;
           if (Array.isArray(data)) return data;
           if (Array.isArray(data?.data)) return data.data;
           if (Array.isArray(data?.[key])) return data[key];
@@ -77,7 +99,7 @@ export default function DashboardPage({ onError }) {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [canViewPayments]);
 
   if (loading || !data) return <Loading />;
   
@@ -185,24 +207,28 @@ export default function DashboardPage({ onError }) {
           detail={`${availableProperties} disponibles`} 
           tone="blue" 
         />
-        <Metric 
-          label="Encaissements totaux" 
-          value={formatAmount(totalPayments)} 
-          detail={`${data.payments.length} opération(s)`} 
-          tone="orange" 
-        />
-        <Metric 
-          label="Encaissements ce mois" 
-          value={formatAmount(monthTotal)} 
-          detail={`${monthPayments.length} ce mois`} 
-          tone="green" 
-        />
-        <Metric 
-          label="Contrats actifs" 
-          value={activeContracts} 
-          detail={`${pendingContracts} en attente`} 
-          tone="purple" 
-        />
+        {showFinanceAndContracts && (
+          <>
+            <Metric 
+              label="Encaissements totaux" 
+              value={formatAmount(totalPayments)} 
+              detail={`${data.payments.length} opération(s)`} 
+              tone="orange" 
+            />
+            <Metric 
+              label="Encaissements ce mois" 
+              value={formatAmount(monthTotal)} 
+              detail={`${monthPayments.length} ce mois`} 
+              tone="green" 
+            />
+            <Metric 
+              label="Contrats actifs" 
+              value={activeContracts} 
+              detail={`${pendingContracts} en attente`} 
+              tone="purple" 
+            />
+          </>
+        )}
       </section>
       
       {/* Statistiques secondaires */}
@@ -222,6 +248,7 @@ export default function DashboardPage({ onError }) {
       </section>
       
       {/* Graphique simple des paiements */}
+      {showFinanceAndContracts && (
       <section style={{ 
         background: '#fff', 
         border: '1px solid #e5e1db', 
@@ -267,8 +294,10 @@ export default function DashboardPage({ onError }) {
           })()}
         </div>
       </section>
+      )}
       
       {/* Derniers paiements et contrats */}
+      {showFinanceAndContracts && (
       <div style={{ 
         display: 'grid', 
         gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', 
@@ -326,7 +355,7 @@ export default function DashboardPage({ onError }) {
                       color: ['active', 'signed'].includes(contract.status) ? '#28714e' : 
                              ['pending_signature', 'draft'].includes(contract.status) ? '#92400e' : '#a44231'
                     }}>
-                      {contract.status || '—'}
+                      {contractStatusLabel(contract.status)}
                     </span>
                   </div>
                   <div style={{ fontSize: '12px', color: '#78838a' }}>
@@ -341,6 +370,7 @@ export default function DashboardPage({ onError }) {
           )}
         </section>
       </div>
+      )}
       
       {/* Message si pas de données */}
       {data.properties.length === 0 && data.payments.length === 0 && data.contracts.length === 0 && (

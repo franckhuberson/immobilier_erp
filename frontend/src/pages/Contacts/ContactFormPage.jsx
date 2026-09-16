@@ -444,7 +444,7 @@ export default function ContactFormPage({ kind, onResult, onNavigate, autoOpen =
                       <td onClick={() => handleRowClick(item)}>{documentNumber}</td>
                       <td>
                         <button 
-                          className="btn-delete" 
+                          className="danger"
                           onClick={() => { setItemToDelete(item); setShowDeleteConfirm(true); }}
                           title="Supprimer"
                         >
@@ -486,7 +486,7 @@ export default function ContactFormPage({ kind, onResult, onNavigate, autoOpen =
               <button className="secondary" onClick={() => setShowDeleteConfirm(false)}>
                 Annuler
               </button>
-              <button className="delete-confirm-button" onClick={handleDeleteItem} disabled={deleting === itemToDelete.id}>
+              <button className="danger-confirm" onClick={handleDeleteItem} disabled={deleting === itemToDelete.id}>
                 {deleting === itemToDelete.id ? 'Suppression...' : 'Supprimer définitivement'}
               </button>
             </div>
@@ -520,17 +520,6 @@ export default function ContactFormPage({ kind, onResult, onNavigate, autoOpen =
         }
         .clickable-row:active td {
           background: #e8e4de;
-        }
-        .btn-delete {
-          background: #fff0ed;
-          border: 1px solid #f5c6c0;
-          border-radius: 4px;
-          padding: 4px 8px;
-          cursor: pointer;
-          font-size: 12px;
-        }
-        .btn-delete:hover {
-          background: #fde8e5;
         }
         
         .contact-mode-selector {
@@ -677,19 +666,6 @@ export default function ContactFormPage({ kind, onResult, onNavigate, autoOpen =
           justify-content: flex-end;
           padding: 16px 20px;
           border-top: 1px solid #e5e1db;
-        }
-        .delete-confirm-button {
-          background: #a44231;
-          border: none;
-          border-radius: 6px;
-          padding: 8px 16px;
-          cursor: pointer;
-          font-size: 13px;
-          color: #fff;
-          font-weight: 600;
-        }
-        .delete-confirm-button:hover {
-          background: #8b3628;
         }
         
         @media (max-width: 768px) {

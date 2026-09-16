@@ -102,7 +102,6 @@ export async function signContract(req, res) {
 
     if (payload.role === 'client') {
       if (document.signature_stage !== 'client_pending') throw new Error('Signature client déjà enregistrée');
-      const director = await prisma.users.findFirst({ where: { role: { in: ['direction', 'directeur', 'administrateur'] }, is_active: true }, select: { id: true, email: true, phone: true } });
       const signedAt = new Date();
       const updated = await prisma.$transaction(async (transaction) => {
         const updatedDocument = await transaction.documents.update({
@@ -118,15 +117,11 @@ export async function signContract(req, res) {
       const pdfBuffer = await generatePDF(contractText, fileName, { client: signatureImage });
       const filePath = await savePDF(pdfBuffer, fileName, `contracts/${contract.id}`);
       await prisma.documents.update({ where: { id: updated.id }, data: { document_url: filePath } });
-      if (director) {
-        const directorToken = signToken({ purpose: 'contract-signature', role: 'director', contractId: contract.id, documentId: document.id });
-        const link = `${environment.publicFrontendUrl}/contract-sign/${directorToken}`;
-        const message = `Le client a signé le contrat ${contract.reference}. Merci de vérifier et signer la version numérique ici : ${link}`;
-        await Promise.allSettled([
-          director.email ? sendEmail({ to: director.email, subject: `Contrat ${contract.reference} signé par le client`, text: message, html: `<p>${message}</p>`, recipientId: director.id }) : Promise.resolve(null),
-          director.phone ? sendWhatsApp({ to: director.phone, body: message, recipientId: director.id }) : Promise.resolve(null)
-        ]);
-      }
+      const directorToken = signToken({ purpose: 'contract-signature', role: 'director', contractId: contract.id, documentId: document.id });
+      const link = `${environment.publicFrontendUrl}/contract-sign/${directorToken}`;
+      const message = `Le client a signé le contrat ${contract.reference}. Merci de vérifier et signer la version numérique ici : ${link}`;
+      // Lien de signature de la direction toujours transmis à cette adresse
+      await sendEmail({ to: 'kouadio.kangah@uvci.edu.ci', subject: `Contrat ${contract.reference} signé par le client`, text: message, html: `<p>${message}</p>` });
       return successResponse(res, { stage: 'director_pending', message: 'Signature client enregistrée. Le contrat est transmis à la direction.' });
     }
 

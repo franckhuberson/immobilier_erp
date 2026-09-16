@@ -1,6 +1,13 @@
 import { successResponse, errorResponse } from '../../utils/response.js';
 import paymentService from './payment.service.js';
-import { listRentSchedules, processRentSchedules, getRentDashboard } from './rentSchedule.service.js';
+import {
+  listRentSchedules,
+  processRentSchedules,
+  getRentDashboard,
+  sendManualOverdueReminder,
+  getAdvanceEndingTenants,
+  sendAdvanceEndingReminder
+} from './rentSchedule.service.js';
 import { generatePDF } from '../../utils/pdfGenerator.js';
 
 // ✅ Récupérer tous les paiements
@@ -185,6 +192,46 @@ export async function getRentDashboardData(req, res, next) {
     return successResponse(res, await getRentDashboard({ contractId: req.query.contractId, status: req.query.status }));
   } catch (error) {
     return errorResponse(res, error.message, 500);
+  }
+}
+
+// ✅ Locataires en retard de paiement
+export async function getOverdueTenants(req, res, next) {
+  try {
+    const schedules = await listRentSchedules({ status: 'overdue' });
+    return successResponse(res, schedules);
+  } catch (error) {
+    return errorResponse(res, error.message, 500);
+  }
+}
+
+// ✅ Envoi manuel d'une relance (email + WhatsApp) avec rappel de la pénalité de 10 %
+export async function remindOverdueTenant(req, res, next) {
+  try {
+    const result = await sendManualOverdueReminder(req.params.id);
+    return successResponse(res, result);
+  } catch (error) {
+    return errorResponse(res, error.message, 400);
+  }
+}
+
+// ✅ Locataires dont l'avance sur loyer se termine ce mois-ci
+export async function getAdvanceEndings(req, res, next) {
+  try {
+    const tenants = await getAdvanceEndingTenants();
+    return successResponse(res, tenants);
+  } catch (error) {
+    return errorResponse(res, error.message, 500);
+  }
+}
+
+// ✅ Envoi manuel du rappel de fin d'avance sur loyer
+export async function remindAdvanceEnding(req, res, next) {
+  try {
+    const result = await sendAdvanceEndingReminder(req.params.id);
+    return successResponse(res, result);
+  } catch (error) {
+    return errorResponse(res, error.message, 400);
   }
 }
 

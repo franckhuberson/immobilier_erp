@@ -3,6 +3,7 @@ import api from '../../services/api.js';
 import DataTable from '../../components/Table/DataTable.jsx';
 import Empty from '../../components/common/Empty.jsx';
 import Loading from '../../components/common/Loading.jsx';
+import ProfileAvatar from '../../components/common/ProfileAvatar.jsx';
 
 const DEFAULT_PASSWORD = 'Admin123!';
 
@@ -16,17 +17,15 @@ const initialForm = {
 
 const roleOptions = [
   ['administrateur', 'Administrateur'], 
-  ['directeur', 'Directeur'],
   ['direction', 'Direction'],
-  ['gestionnaire', 'Gestionnaire'],
   ['comptable', 'Comptable'], 
   ['agent', 'Agent'],
   ['secretaire', 'Secrétaire']
 ];
 
-const ADMIN_ROLES = ['administrateur', 'directeur', 'direction'];
+const ADMIN_ROLES = ['administrateur', 'direction'];
 
-export default function UserPage({ session, onResult }) {
+export default function UserPage({ session, assetUrl, onResult }) {
   const [users, setUsers] = useState([]);
   const [form, setForm] = useState(initialForm);
   const [open, setOpen] = useState(false);
@@ -146,12 +145,6 @@ export default function UserPage({ session, onResult }) {
     return found ? found[1] : role || '—';
   };
 
-  const getInitials = (user) => {
-    if (!user) return '?';
-    const fn = user.firstName || user.first_name || '';
-    const ln = user.lastName || user.last_name || '';
-    return `${fn[0] || ''}${ln[0] || ''}`.toUpperCase() || '?';
-  };
 
   const isUserActive = (user) => {
     if (!user) return false;
@@ -293,7 +286,7 @@ export default function UserPage({ session, onResult }) {
           </div>
           <button 
             type="button" 
-            className="danger" 
+            className="danger-confirm" 
             disabled={deleteSaving} 
             onClick={submitDelete}
           >
@@ -319,21 +312,7 @@ export default function UserPage({ session, onResult }) {
               if (key === 'fullName') {
                 return (
                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                    <div style={{
-                      width: '32px',
-                      height: '32px',
-                      borderRadius: '50%',
-                      background: '#173b56',
-                      color: '#fff',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      fontSize: '11px',
-                      fontWeight: '700',
-                      flexShrink: 0
-                    }}>
-                      {getInitials(user)}
-                    </div>
+                    <ProfileAvatar user={{ firstName: getUserFullName(user), avatarUrl: user.avatarUrl || user.avatar_url }} assetUrl={assetUrl} />
                     <strong>{getUserFullName(user)}</strong>
                   </div>
                 );
@@ -391,8 +370,7 @@ export default function UserPage({ session, onResult }) {
           text-transform: uppercase;
         }
         .role-administrateur { background: #fce7f3; color: #9d174d; }
-        .role-directeur, .role-direction { background: #dbeafe; color: #1e40af; }
-        .role-gestionnaire { background: #e0e7ff; color: #3730a3; }
+        .role-direction { background: #dbeafe; color: #1e40af; }
         .role-comptable { background: #fef3c7; color: #92400e; }
         .role-agent { background: #d1fae5; color: #065f46; }
         .role-secretaire { background: #ede9fe; color: #5b21b6; }

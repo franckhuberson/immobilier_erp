@@ -211,20 +211,10 @@ export default function OwnerDetailPage({ onResult, onNavigate, page }) {
                     </span>
                     {/* ✅ BOUTON SUPPRESSION DU BIEN */}
                     <button 
+                      className="danger"
                       onClick={() => { setPropertyToDelete(property); setShowDeletePropertyConfirm(true); }}
-                      style={{
-                        background: '#fff0ed',
-                        border: '1px solid #f5c6c0',
-                        borderRadius: '4px',
-                        padding: '4px 10px',
-                        cursor: 'pointer',
-                        fontSize: '11px',
-                        whiteSpace: 'nowrap',
-                        color: '#a44231',
-                        fontWeight: '600'
-                      }}
                     >
-                      X Supprimer
+                      Supprimer
                     </button>
                   </div>
                 </div>
@@ -261,22 +251,20 @@ export default function OwnerDetailPage({ onResult, onNavigate, page }) {
 
       {/* ✅ MODAL DE CONFIRMATION SUPPRESSION BIEN */}
       {showDeletePropertyConfirm && propertyToDelete && (
-        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 9999 }}
-          onClick={() => setShowDeletePropertyConfirm(false)}>
-          <div style={{ background: '#fff', borderRadius: '8px', width: '90%', maxWidth: '450px' }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '16px 20px', borderBottom: '1px solid #e5e1db' }}>
-              <h3 style={{ margin: 0, color: '#a44231' }}>Confirmer la suppression du bien</h3>
-              <button onClick={() => setShowDeletePropertyConfirm(false)} style={{ background: 'none', border: 'none', fontSize: '20px', cursor: 'pointer' }}>X</button>
+        <div className="modal-overlay" onClick={() => setShowDeletePropertyConfirm(false)}>
+          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>Confirmer la suppression du bien</h3>
+              <button className="modal-close" onClick={() => setShowDeletePropertyConfirm(false)}>Fermer</button>
             </div>
-            <div style={{ padding: '20px' }}>
+            <div className="modal-body">
               <p>Êtes-vous sûr de vouloir supprimer le bien <strong>{propertyToDelete.reference || propertyToDelete.address}</strong> ?</p>
-              <p style={{ color: '#a44231', fontSize: '12px' }}>Cette action est irréversible.</p>
+              <p className="warning-text">Cette action est irréversible.</p>
             </div>
-            <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end', padding: '16px 20px', borderTop: '1px solid #e5e1db' }}>
-              <button onClick={() => setShowDeletePropertyConfirm(false)} style={{ padding: '8px 16px', cursor: 'pointer', background: '#fff', border: '1px solid #d9d5ce', borderRadius: '6px' }}>Annuler</button>
-              <button onClick={handleDeleteProperty} disabled={deletingProperty === propertyToDelete.id}
-                style={{ background: '#a44231', border: 'none', borderRadius: '6px', padding: '8px 16px', cursor: 'pointer', color: '#fff', fontWeight: '600' }}>
-                {deletingProperty === propertyToDelete.id ? 'Suppression...' : 'X Supprimer'}
+            <div className="modal-footer">
+              <button className="secondary" onClick={() => setShowDeletePropertyConfirm(false)}>Annuler</button>
+              <button className="danger-confirm" onClick={handleDeleteProperty} disabled={deletingProperty === propertyToDelete.id}>
+                {deletingProperty === propertyToDelete.id ? 'Suppression...' : 'Supprimer définitivement'}
               </button>
             </div>
           </div>
@@ -297,6 +285,14 @@ export default function OwnerDetailPage({ onResult, onNavigate, page }) {
         .status-badge.inactive { background: #fff0ed; color: #a44231; }
         .status-badge.disponible { background: #e8f5ed; color: #28714e; }
         .status-badge.non_disponible { background: #fff0ed; color: #a44231; }
+        .modal-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; z-index: 1000; }
+        .modal-content { background: #fff; border-radius: 8px; width: 90%; max-width: 450px; }
+        .modal-header { display: flex; justify-content: space-between; align-items: center; padding: 16px 20px; border-bottom: 1px solid #e5e1db; }
+        .modal-header h3 { margin: 0; color: #a44231; }
+        .modal-close { background: none; border: none; font-size: 20px; cursor: pointer; }
+        .modal-body { padding: 20px; }
+        .warning-text { color: #a44231; font-size: 12px; margin-top: 10px; }
+        .modal-footer { display: flex; gap: 8px; justify-content: flex-end; padding: 16px 20px; border-top: 1px solid #e5e1db; }
         .detail-metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 28px; }
         .metric-card { background: #fff; border: 1px solid #e5e1db; border-radius: 7px; padding: 16px 18px; }
         .metric-card.green { border-top: 3px solid #63a17c; }

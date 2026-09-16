@@ -32,6 +32,20 @@ function extractAuthData(responseData) {
   return { token, user };
 }
 
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// ✅ Le backend peut mettre un court instant à accepter les connexions au démarrage :
+// on retente une fois avant d'afficher une erreur réseau à l'utilisateur.
+async function loginWithRetry(email, password) {
+  try {
+    return await api.post('/auth/login', { email, password });
+  } catch (error) {
+    if (error.code !== 'ERR_NETWORK') throw error;
+    await sleep(1000);
+    return api.post('/auth/login', { email, password });
+  }
+}
+
 export default function LoginPage({ onLogin }) {
   const [form, setForm] = useState({ 
     email: 'admin@immobilier.local', 
@@ -52,11 +66,8 @@ export default function LoginPage({ onLogin }) {
       console.log('═══════════════════════════════════════');
       console.log('📧 Email:', form.email);
       
-      // ✅ Appel API
-      const response = await api.post('/auth/login', {
-        email: form.email,
-        password: form.password
-      });
+      // ✅ Appel API (avec une retentative automatique en cas d'erreur réseau)
+      const response = await loginWithRetry(form.email, form.password);
       
       console.log('📦 [Login] Réponse brute:', response.data);
       console.log('📦 [Login] Type de réponse:', typeof response.data);

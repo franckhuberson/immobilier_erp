@@ -1,0 +1,6 @@
+
+> immobilier-erp-backend@1.0.0 dev
+> node --watch src/server.js
+
+API immobiliere disponible sur http://localhost:4000
+Failed running 'src/server.js'. Waiting for file changes before restarting...
